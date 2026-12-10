@@ -1,0 +1,398 @@
+@switch (store.status()) {
+  @case ('loading') {
+    <div class="mx-auto max-w-lg space-y-4">
+      <div class="skeleton h-64"></div>
+    </div>
+  }
+
+  @case ('error') {
+    <div class="card mx-auto max-w-lg p-6 text-center fade-slide-in">
+      <p class="alert-error">{{ store.error() ?? 'No se ha podido cargar la sección de fotos.' }}</p>
+      <button type="button" (click)="retry()" class="btn btn-secondary mt-4">Reintentar</button>
+    </div>
+  }
+
+  @case ('no-vault') {
+    <form
+      (ngSubmit)="submitCreateVault()"
+      class="card mx-auto max-w-lg p-6 shadow-lg shadow-black/20 fade-slide-in"
+    >
+      <div class="flex items-start gap-3">
+        <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent">
+          <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">Cifrado de extremo a extremo</p>
+          <h2 class="mt-0.5 text-xl font-semibold text-fg">Crea tu contraseña de fotos</h2>
+          <p class="mt-1 text-sm text-muted">
+            Tus fotos se cifran en tu navegador antes de subirse. Ni el servidor ni nadie más puede verlas.
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-4 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-relaxed text-soft">
+        <strong class="font-semibold text-warning">Sin clave de recuperación:</strong>
+        si olvidas esta contraseña, solo podrás borrar todas tus fotos y empezar de nuevo.
+      </div>
+
+      <label class="mt-5 block">
+        <span class="text-xs font-medium text-soft">Contraseña de fotos</span>
+        <div class="relative mt-1">
+          <input
+            [type]="showCreatePassword() ? 'text' : 'password'"
+            name="createPassword"
+            autocomplete="new-password"
+            [ngModel]="createPassword()"
+            (ngModelChange)="createPassword.set($event); store.clearError()"
+            placeholder="Mínimo {{ minPasswordLength }} caracteres"
+            class="input pr-20"
+            [class.input-invalid]="createTooShort()"
+            required
+          />
+          <button
+            type="button"
+            (click)="showCreatePassword.set(!showCreatePassword())"
+            class="absolute inset-y-0 right-2 my-auto h-8 rounded px-2 text-xs font-medium text-muted hover:text-fg"
+          >
+            {{ showCreatePassword() ? 'Ocultar' : 'Mostrar' }}
+          </button>
+        </div>
+        @if (createTooShort()) {
+          <span class="mt-1 block text-xs text-danger">Usa al menos {{ minPasswordLength }} caracteres.</span>
+        }
+      </label>
+
+      <label class="mt-4 block">
+        <span class="text-xs font-medium text-soft">Repite la contraseña</span>
+        <input
+          [type]="showCreatePassword() ? 'text' : 'password'"
+          name="createConfirm"
+          autocomplete="new-password"
+          [ngModel]="createConfirm()"
+          (ngModelChange)="createConfirm.set($event); store.clearError()"
+          placeholder="Vuelve a escribirla"
+          class="input mt-1"
+          [class.input-invalid]="createMismatch()"
+          required
+        />
+        @if (createMismatch()) {
+          <span class="mt-1 block text-xs text-danger">Las contraseñas no coinciden.</span>
+        }
+      </label>
+
+      @if (store.error()) {
+        <p class="alert-error mt-4">{{ store.error() }}</p>
+      }
+
+      <button type="submit" [disabled]="!canCreateVault()" class="btn btn-primary mt-5 w-full">
+        @if (store.busy()) {
+          <svg class="size-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"></path>
+          </svg>
+          Creando caja...
+        } @else {
+          Crear caja de fotos
+        }
+      </button>
+
+      <p class="mt-3 text-center text-xs text-subtle">
+        Se recordará en este dispositivo hasta que cierres sesión o pasen 30 días sin usarla.
+      </p>
+    </form>
+  }
+
+  @case ('locked') {
+    <form
+      (ngSubmit)="submitUnlock()"
+      class="card mx-auto max-w-lg p-6 shadow-lg shadow-black/20 fade-slide-in"
+    >
+      <div class="flex items-start gap-3">
+        <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-accent">
+          <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">Caja protegida</p>
+          <h2 class="mt-0.5 text-xl font-semibold text-fg">Desbloquea tus fotos</h2>
+          <p class="mt-1 text-sm text-muted">
+            Introduce tu contraseña de fotos. Se recordará en este dispositivo hasta que cierres sesión o pasen 30 días sin usarla.
+          </p>
+        </div>
+      </div>
+
+      <label class="mt-5 block">
+        <span class="text-xs font-medium text-soft">Contraseña de fotos</span>
+        <div class="relative mt-1">
+          <input
+            [type]="showUnlockPassword() ? 'text' : 'password'"
+            name="unlockPassword"
+            autocomplete="current-password"
+            [ngModel]="unlockPassword()"
+            (ngModelChange)="unlockPassword.set($event); store.clearError()"
+            placeholder="Introduce tu contraseña"
+            class="input pr-20"
+            required
+          />
+          <button
+            type="button"
+            (click)="showUnlockPassword.set(!showUnlockPassword())"
+            class="absolute inset-y-0 right-2 my-auto h-8 rounded px-2 text-xs font-medium text-muted hover:text-fg"
+          >
+            {{ showUnlockPassword() ? 'Ocultar' : 'Mostrar' }}
+          </button>
+        </div>
+      </label>
+
+      @if (store.error()) {
+        <p class="alert-error mt-4">{{ store.error() }}</p>
+      }
+
+      <button type="submit" [disabled]="!canUnlock()" class="btn btn-primary mt-5 w-full">
+        @if (store.busy()) {
+          <svg class="size-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"></path>
+          </svg>
+          Desbloqueando...
+        } @else {
+          Desbloquear
+        }
+      </button>
+
+      <div class="mt-4 text-center">
+        <button
+          type="button"
+          (click)="openResetModal()"
+          class="text-xs font-medium text-muted underline decoration-line-strong underline-offset-4 transition hover:text-danger hover:decoration-danger"
+        >
+          He olvidado la contraseña
+        </button>
+      </div>
+    </form>
+  }
+
+  @case ('unlocked') {
+    <section class="space-y-5 fade-slide-in">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 class="text-lg font-semibold text-fg">Fotos de progreso</h2>
+          <span class="badge badge-accent">
+            <svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 1 1 9 0v3.75M3.75 21.75h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H3.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+            </svg>
+            Cifrado activo
+          </span>
+        </div>
+
+        <button
+          type="button"
+          (click)="openChangePasswordModal()"
+          class="btn btn-secondary btn-sm"
+        >
+          Cambiar contraseña
+        </button>
+      </div>
+
+      @if (passwordChangedNotice()) {
+        <div class="flex items-center justify-between gap-3 rounded-lg border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-fg">
+          <span>Contraseña de fotos actualizada. Tus fotos cifradas siguen intactas.</span>
+          <button
+            type="button"
+            (click)="passwordChangedNotice.set(false)"
+            class="text-xs text-muted hover:text-fg"
+            aria-label="Cerrar aviso"
+          >
+            Cerrar
+          </button>
+        </div>
+      }
+
+      <!-- Gallery & check-in upload arrive in Step 4 -->
+      <div class="empty-state">
+        <div class="flex size-12 items-center justify-center rounded-full bg-accent/12 text-accent">
+          <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+          </svg>
+        </div>
+        <p class="text-sm font-medium text-soft">Caja desbloqueada en este dispositivo</p>
+        <p class="max-w-sm text-xs text-subtle">
+          Tus fotos estarán cifradas con tu clave local. En el siguiente bloque añadiremos la subida de check-ins y la galería.
+        </p>
+      </div>
+    </section>
+  }
+}
+
+<!-- Destructive Reset ("Forgot password") modal -->
+@if (resetModalOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center px-4">
+    <div class="backdrop-fade absolute inset-0 bg-black/60 backdrop-blur-sm" (click)="closeResetModal()"></div>
+
+    <div
+      class="dialog-pop relative w-full max-w-md rounded-xl border border-danger/40 bg-surface p-6 shadow-2xl shadow-black/40"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="reset-vault-title"
+    >
+      <div class="flex items-start gap-3">
+        <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-danger/10 text-danger">
+          <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 id="reset-vault-title" class="text-lg font-semibold text-fg">Borrar todas tus fotos</h2>
+          <p class="mt-1.5 text-sm text-muted">
+            Sin tu contraseña no es posible recuperar las fotos cifradas. Esta acción eliminará permanentemente todas tus imágenes y tu caja para que puedas crear una contraseña nueva.
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-4 rounded-lg border border-line bg-canvas p-3 text-xs text-soft">
+        Escribe exactamente esta frase para confirmar:
+        <p class="mt-1.5 select-all font-semibold text-fg">{{ resetPhrase }}</p>
+      </div>
+
+      <label class="mt-3 block">
+        <span class="sr-only">Frase de confirmación</span>
+        <input
+          type="text"
+          name="resetPhraseInput"
+          [ngModel]="resetPhraseInput()"
+          (ngModelChange)="resetPhraseInput.set($event)"
+          placeholder="Escribe la frase de confirmación"
+          class="input"
+          autocomplete="off"
+        />
+      </label>
+
+      @if (store.error()) {
+        <p class="alert-error mt-3">{{ store.error() }}</p>
+      }
+
+      <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="closeResetModal()"
+          [disabled]="store.busy()"
+          class="btn btn-secondary"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmResetVault()"
+          [disabled]="!canConfirmReset()"
+          class="btn btn-danger-solid"
+        >
+          {{ store.busy() ? 'Borrando...' : 'Borrar todas mis fotos' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Change photo password modal -->
+@if (changePasswordOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center px-4">
+    <div class="backdrop-fade absolute inset-0 bg-black/60 backdrop-blur-sm" (click)="closeChangePasswordModal()"></div>
+
+    <form
+      (ngSubmit)="submitChangePassword()"
+      class="dialog-pop relative w-full max-w-md rounded-xl border border-line bg-surface p-6 shadow-2xl shadow-black/40"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="change-password-title"
+    >
+      <h2 id="change-password-title" class="text-lg font-semibold text-fg">Cambiar contraseña de fotos</h2>
+      <p class="mt-1 text-sm text-muted">
+        Tus fotos ya subidas no se tocan: solo volveremos a proteger tu clave con la nueva contraseña.
+      </p>
+
+      <label class="mt-4 block">
+        <span class="text-xs font-medium text-soft">Contraseña actual</span>
+        <input
+          [type]="showChangePasswords() ? 'text' : 'password'"
+          name="currentPassword"
+          autocomplete="current-password"
+          [ngModel]="currentPassword()"
+          (ngModelChange)="currentPassword.set($event); store.clearError()"
+          class="input mt-1"
+          required
+        />
+      </label>
+
+      <label class="mt-3 block">
+        <span class="text-xs font-medium text-soft">Nueva contraseña</span>
+        <input
+          [type]="showChangePasswords() ? 'text' : 'password'"
+          name="newPassword"
+          autocomplete="new-password"
+          [ngModel]="newPassword()"
+          (ngModelChange)="newPassword.set($event); store.clearError()"
+          placeholder="Mínimo {{ minPasswordLength }} caracteres"
+          class="input mt-1"
+          [class.input-invalid]="newPasswordTooShort()"
+          required
+        />
+        @if (newPasswordTooShort()) {
+          <span class="mt-1 block text-xs text-danger">Usa al menos {{ minPasswordLength }} caracteres.</span>
+        }
+      </label>
+
+      <label class="mt-3 block">
+        <span class="text-xs font-medium text-soft">Repite la nueva contraseña</span>
+        <input
+          [type]="showChangePasswords() ? 'text' : 'password'"
+          name="confirmNewPassword"
+          autocomplete="new-password"
+          [ngModel]="confirmNewPassword()"
+          (ngModelChange)="confirmNewPassword.set($event); store.clearError()"
+          class="input mt-1"
+          [class.input-invalid]="newPasswordMismatch()"
+          required
+        />
+        @if (newPasswordMismatch()) {
+          <span class="mt-1 block text-xs text-danger">Las contraseñas no coinciden.</span>
+        }
+      </label>
+
+      <label class="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-muted">
+        <input
+          type="checkbox"
+          [checked]="showChangePasswords()"
+          (change)="showChangePasswords.set(!showChangePasswords())"
+          class="size-4 rounded border-line-strong bg-canvas accent-accent"
+        />
+        Mostrar contraseñas
+      </label>
+
+      @if (store.error()) {
+        <p class="alert-error mt-3">{{ store.error() }}</p>
+      }
+
+      <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="closeChangePasswordModal()"
+          [disabled]="store.busy()"
+          class="btn btn-secondary"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          [disabled]="!canChangePassword()"
+          class="btn btn-primary"
+        >
+          {{ store.busy() ? 'Guardando...' : 'Cambiar contraseña' }}
+        </button>
+      </div>
+    </form>
+  </div>
+}

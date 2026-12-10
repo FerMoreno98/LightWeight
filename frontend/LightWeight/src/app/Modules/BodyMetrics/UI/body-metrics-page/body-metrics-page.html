@@ -1,16 +1,16 @@
 <main class="min-h-screen px-4 py-10">
   <div class="mx-auto max-w-5xl">
     <h1 class="font-display uppercase leading-none text-3xl font-bold text-fg">Medidas corporales</h1>
-    <p class="mt-1 text-sm text-muted">Registra tu peso, perímetros y pliegues para seguir tu evolución.</p>
+    <p class="mt-1 text-sm text-muted">Registra tu peso, perímetros, pliegues y fotos para seguir tu evolución.</p>
 
-    <div class="mt-6 mb-6 flex gap-1 rounded-xl border border-line bg-canvas/60 p-1" role="tablist" aria-label="Tipo de medida">
+    <div class="mt-6 mb-6 flex gap-1 overflow-x-auto rounded-xl border border-line bg-canvas/60 p-1" role="tablist" aria-label="Tipo de medida">
       @for (config of configs; track config.kind) {
         <button
           type="button"
           role="tab"
           (click)="select(config.kind)"
           [attr.aria-selected]="selected() === config.kind"
-          class="flex-1 rounded-lg px-3 py-2 text-sm font-medium transition"
+          class="flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition sm:px-3"
           [class]="selected() === config.kind ? 'bg-accent text-accent-ink' : 'text-soft hover:bg-surface hover:text-fg'"
         >
           {{ config.title }}
@@ -19,9 +19,19 @@
       <button
         type="button"
         role="tab"
+        (click)="select('photos')"
+        [attr.aria-selected]="selected() === 'photos'"
+        class="flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition sm:px-3"
+        [class]="selected() === 'photos' ? 'bg-accent text-accent-ink' : 'text-soft hover:bg-surface hover:text-fg'"
+      >
+        Fotos
+      </button>
+      <button
+        type="button"
+        role="tab"
         (click)="select('evolution')"
         [attr.aria-selected]="selected() === 'evolution'"
-        class="flex-1 rounded-lg px-3 py-2 text-sm font-medium transition"
+        class="flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition sm:px-3"
         [class]="selected() === 'evolution' ? 'bg-accent text-accent-ink' : 'text-soft hover:bg-surface hover:text-fg'"
       >
         Evolución
@@ -33,6 +43,9 @@
       @if (selected() === config.kind) {
         <app-measures-panel [config]="config" />
       }
+    }
+    @if (selected() === 'photos') {
+      <app-photos-panel />
     }
     @if (selected() === 'evolution') {
       <app-body-metrics-charts />
