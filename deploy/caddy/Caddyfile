@@ -17,6 +17,11 @@
 
 	# The API. Caddy adds X-Forwarded-For / X-Forwarded-Proto with the user's IP and https
 	handle /api/* {
+		# Stop oversized request bodies at the proxy before they reach Kestrel
+		# (encrypted photo upload limit in Kestrel is 4 MB: 512 KB thumb + 3 MB view + multipart overhead)
+		request_body {
+			max_size 5MB
+		}
 		reverse_proxy api:8080
 	}
 

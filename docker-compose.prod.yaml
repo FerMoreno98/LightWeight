@@ -56,11 +56,13 @@ services:
       - FatSecret__ConsumerSecret=${FATSECRET_CONSUMER_SECRET:-}
       - FatSecret__TokenEncryptionKey=${FATSECRET_TOKEN_ENCRYPTION_KEY:-}
       - FatSecret__CallbackUrl=https://${DOMAIN}/integrations/fatsecret/callback
+      - PhotoStorage__RootPath=/data/photos
     depends_on:
       db:
         condition: service_healthy
     volumes:
       - api-logs:/app/logs
+      - api-photos:/data/photos
 
   front:
     image: ghcr.io/fermoreno98/lightweight-front:${IMAGE_TAG:-latest}
@@ -96,5 +98,6 @@ networks:
 volumes:
   postgres-data:
   api-logs:
+  api-photos:
   caddy-data:
   caddy-config:

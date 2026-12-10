@@ -64,8 +64,8 @@ WORKDIR /app
 COPY --from=build /app/publish .
 
 # Usuario no root (buena práctica de seguridad)
-# La carpeta de logs debe existir con este dueño para que el volumen herede los permisos
-RUN useradd -m appuser && mkdir logs && chown appuser logs
+# Las carpetas montadas como volumen (logs y fotos cifradas) deben existir con este dueño para que hereden permisos
+RUN useradd -m appuser && mkdir -p logs /data/photos && chown -R appuser logs /data/photos
 USER appuser
 
 EXPOSE 8080

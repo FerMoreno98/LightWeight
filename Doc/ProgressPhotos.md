@@ -1,6 +1,6 @@
 # Fotos de progreso (BodyMetrics)
 
-Plan acordado el 24-11-2026. Pendiente de implementar. Opciones de UI estudiadas: https://claude.ai/artifact/FgTYeZUsbJn3CuKuLH5kGc (elegida la **opción A**).
+Plan acordado el 24-11-2026. Implementado en la rama `photos/gemini`. Opciones de UI estudiadas: https://claude.ai/artifact/FgTYeZUsbJn3CuKuLH5kGc (elegida la **opción A**).
 
 ## Objetivo
 
@@ -96,9 +96,9 @@ Cifrado de sobre: una clave cifra las fotos y esa clave se guarda cifrada con la
 
 ## Orden de trabajo propuesto
 
-1. Backend: dominio + migraciones + `IPhotoStorage` + casos de uso + endpoints + tests.
-2. Frontend: servicio de cifrado y procesado (con tests de ida y vuelta: cifrar → descifrar).
-3. Frontend: crear caja / desbloquear / reiniciar.
-4. Frontend: subida y galería.
-5. Frontend: comparación lado a lado.
-6. Compose (volumen), límites en Caddy y documentación.
+1. [x] Backend: dominio + migraciones + `IPhotoStorage` + casos de uso + endpoints + pasada nocturna de huérfanos + tests.
+2. [x] Frontend: servicio de cifrado y procesado (con tests de ida y vuelta: cifrar → descifrar).
+3. [x] Frontend: crear caja / desbloquear / cambiar contraseña / reiniciar.
+4. [x] Frontend: subida y galería.
+5. [x] Frontend: comparación lado a lado.
+6. [x] Compose (volumen), límites en Caddy/nginx, copias de seguridad y documentación.
