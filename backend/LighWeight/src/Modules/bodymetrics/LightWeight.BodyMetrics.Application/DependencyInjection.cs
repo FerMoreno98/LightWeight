@@ -12,6 +12,18 @@ using LightWeight.BodyMetrics.Application.Commands.SkinFolds.RegisterSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.CorrectSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.DeleteSkinFolds;
 using LightWeight.BodyMetrics.Application.Queries.SkinFolds.GetSkinFoldsHistory;
+using LightWeight.BodyMetrics.Application.Commands.Photos.CreatePhotoVault;
+using LightWeight.BodyMetrics.Application.Commands.Photos.ChangePhotoVaultPassword;
+using LightWeight.BodyMetrics.Application.Commands.Photos.ResetPhotoVault;
+using LightWeight.BodyMetrics.Application.Commands.Photos.UploadProgressPhoto;
+using LightWeight.BodyMetrics.Application.Commands.Photos.CorrectProgressPhoto;
+using LightWeight.BodyMetrics.Application.Commands.Photos.DeleteProgressPhoto;
+using LightWeight.BodyMetrics.Application.Queries.Photos;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetPhotoVault;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetProgressPhotoHistory;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetProgressPhotoCheckIns;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetProgressPhotoFile;
+using LightWeight.BodyMetrics.Application.Services;
 using LightWeight.BodyMetrics.Domain.Events;
 using LightWeight.shared.Behavior;
 using LightWeight.shared.Contracts.Dashboard;
@@ -49,6 +61,17 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<CorrectSkinFoldsCommand>, CorrectSkinFoldsCommandHandler>();
         services.AddScoped<ICommandHandler<DeleteSkinFoldsCommand>, DeleteSkinFoldsCommandHandler>();
         services.AddScoped<IQueryHandler<GetSkinFoldsHistoryQuery, List<SkinFoldsResponse>>, GetSkinFoldsHistoryQueryHandler>();
+        services.AddScoped<ICommandHandler<CreatePhotoVaultCommand, Guid>, CreatePhotoVaultCommandHandler>();
+        services.AddScoped<ICommandHandler<ChangePhotoVaultPasswordCommand>, ChangePhotoVaultPasswordCommandHandler>();
+        services.AddScoped<ICommandHandler<ResetPhotoVaultCommand>, ResetPhotoVaultCommandHandler>();
+        services.AddScoped<ICommandHandler<UploadProgressPhotoCommand, Guid>, UploadProgressPhotoCommandHandler>();
+        services.AddScoped<ICommandHandler<CorrectProgressPhotoCommand>, CorrectProgressPhotoCommandHandler>();
+        services.AddScoped<ICommandHandler<DeleteProgressPhotoCommand>, DeleteProgressPhotoCommandHandler>();
+        services.AddScoped<IQueryHandler<GetPhotoVaultQuery, PhotoVaultResponse?>, GetPhotoVaultQueryHandler>();
+        services.AddScoped<IQueryHandler<GetProgressPhotoHistoryQuery, ProgressPhotoHistoryResponse>, GetProgressPhotoHistoryQueryHandler>();
+        services.AddScoped<IQueryHandler<GetProgressPhotoCheckInsQuery, List<PhotoCheckInResponse>>, GetProgressPhotoCheckInsQueryHandler>();
+        services.AddScoped<IQueryHandler<GetProgressPhotoFileQuery, ProgressPhotoFileResponse>, GetProgressPhotoFileQueryHandler>();
+        services.AddScoped<OrphanPhotoCleaner>();
 
         // The dashboard asks to publish again the measurements of a user when it rebuilds its projections
         services.AddScoped<IIntegrationEventHandler<RebuildRequestedIntegrationEvent>, RebuildRequestedIntegrationEventHandler>();

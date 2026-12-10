@@ -42,6 +42,19 @@ public class WeightMeasurementRepository : IWeightMeasurementRepository
             .ToListAsync();
     }
 
+    public async Task<List<WeightMeasurement>> GetInDateRangeAsync(
+        Guid userId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.WeightMeasurements
+            .AsNoTracking()
+            .Where(w => w.UserId == userId && w.MeasuredAt >= fromUtc && w.MeasuredAt <= toUtc)
+            .OrderBy(w => w.MeasuredAt)
+            .ToListAsync(cancellationToken);
+    }
+
     public void Remove(WeightMeasurement measurement)
     {
         _dbContext.WeightMeasurements.Remove(measurement);

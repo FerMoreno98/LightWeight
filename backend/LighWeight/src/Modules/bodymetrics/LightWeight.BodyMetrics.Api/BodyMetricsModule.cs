@@ -14,13 +14,29 @@ using LightWeight.BodyMetrics.Application.Commands.SkinFolds.RegisterSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.CorrectSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.DeleteSkinFolds;
 using LightWeight.BodyMetrics.Application.Queries.SkinFolds.GetSkinFoldsHistory;
+using LightWeight.BodyMetrics.Application.Commands.Photos.CreatePhotoVault;
+using LightWeight.BodyMetrics.Application.Commands.Photos.ChangePhotoVaultPassword;
+using LightWeight.BodyMetrics.Application.Commands.Photos.ResetPhotoVault;
+using LightWeight.BodyMetrics.Application.Commands.Photos.UploadProgressPhoto;
+using LightWeight.BodyMetrics.Application.Commands.Photos.CorrectProgressPhoto;
+using LightWeight.BodyMetrics.Application.Commands.Photos.DeleteProgressPhoto;
+using LightWeight.BodyMetrics.Application.Queries.Photos;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetPhotoVault;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetProgressPhotoHistory;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetProgressPhotoCheckIns;
+using LightWeight.BodyMetrics.Application.Queries.Photos.GetProgressPhotoFile;
+using LightWeight.BodyMetrics.Application.Storage;
+using LightWeight.BodyMetrics.Domain.Enum;
 using LightWeight.shared.Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 public static class BodyMetricsModule
 {
+    /// <summary>Max multipart body for uploading one encrypted photo (512 KB thumb + 3 MB view + multipart overhead)</summary>
+    private const long MaxPhotoUploadRequestBytes = 4 * 1024 * 1024;
 
     public static IEndpointRouteBuilder MapBodyMetricsEndpoints(this IEndpointRouteBuilder app)
     {
@@ -39,6 +55,21 @@ public static class BodyMetricsModule
         group.MapPost("/skinfolds", RegisterSkinFolds);
         group.MapPut("/skinfolds/{measurementId:guid}", CorrectSkinFolds);
         group.MapDelete("/skinfolds/{measurementId:guid}", DeleteSkinFolds);
+
+        // Progress photos (E2E encrypted vault + paginated check-ins + comparator index + binary stream)
+        group.MapGet("/photos/vault", GetPhotoVault);
+        group.MapPost("/photos/vault", CreatePhotoVault);
+        group.MapPut("/photos/vault", ChangePhotoVaultPassword);
+        group.MapDelete("/photos/vault", ResetPhotoVault);
+
+        group.MapGet("/photos", GetProgressPhotoHistory);
+        group.MapGet("/photos/checkins", GetProgressPhotoCheckIns);
+        group.MapPost("/photos", UploadProgressPhoto)
+            .DisableAntiforgery() // JWT Bearer API endpoint (no browser cookie form auth)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxPhotoUploadRequestBytes));
+        group.MapGet("/photos/{photoId:guid}/file", GetProgressPhotoFile);
+        group.MapPut("/photos/{photoId:guid}", CorrectProgressPhoto);
+        group.MapDelete("/photos/{photoId:guid}", DeleteProgressPhoto);
 
         return app;
     }
@@ -131,6 +162,124 @@ public static class BodyMetricsModule
     private static async Task<IResult> DeleteSkinFolds(Guid measurementId, IMediator mediator, HttpContext httpContext, CancellationToken ct)
     {
         await mediator.SendAsync(new DeleteSkinFoldsCommand(measurementId, UserId(httpContext)), ct);
+        return TypedResults.NoContent();
+    }
+
+    // ---------------------------------------------------------------- Progress Photos: Vault
+
+    /// <summary>404 while the user has not created their photo vault yet</summary>
+    private static async Task<IResult> GetPhotoVault(IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        PhotoVaultResponse? vault = await mediator.QueryAsync<GetPhotoVaultQuery, PhotoVaultResponse?>(
+            new GetPhotoVaultQuery(UserId(httpContext)), ct);
+        return vault is null ? TypedResults.NotFound() : TypedResults.Ok(PhotoVaultApiResponse.From(vault));
+    }
+
+    private static async Task<IResult> CreatePhotoVault(PhotoVaultRequest request, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        Guid id = await mediator.SendAsync<CreatePhotoVaultCommand, Guid>(
+            new CreatePhotoVaultCommand(UserId(httpContext), request.Salt, request.Iterations, request.WrappedKey), ct);
+        return TypedResults.Ok(new { id });
+    }
+
+    private static async Task<IResult> ChangePhotoVaultPassword(PhotoVaultRequest request, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        await mediator.SendAsync(
+            new ChangePhotoVaultPasswordCommand(UserId(httpContext), request.Salt, request.Iterations, request.WrappedKey), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> ResetPhotoVault(IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        await mediator.SendAsync(new ResetPhotoVaultCommand(UserId(httpContext)), ct);
+        return TypedResults.NoContent();
+    }
+
+    // ---------------------------------------------------------------- Progress Photos: Check-ins & Files
+
+    private static async Task<IResult> GetProgressPhotoHistory(
+        [FromQuery] int? skip,
+        [FromQuery] int? take,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        var query = new GetProgressPhotoHistoryQuery(
+            UserId(httpContext),
+            skip ?? 0,
+            take ?? GetProgressPhotoHistoryQuery.DefaultPageSize);
+
+        ProgressPhotoHistoryResponse history = await mediator.QueryAsync<GetProgressPhotoHistoryQuery, ProgressPhotoHistoryResponse>(query, ct);
+        return TypedResults.Ok(ProgressPhotoHistoryApiResponse.From(history));
+    }
+
+    private static async Task<IResult> GetProgressPhotoCheckIns(IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        List<PhotoCheckInResponse> checkIns = await mediator.QueryAsync<GetProgressPhotoCheckInsQuery, List<PhotoCheckInResponse>>(
+            new GetProgressPhotoCheckInsQuery(UserId(httpContext)), ct);
+        return TypedResults.Ok(checkIns.Select(PhotoCheckInApiResponse.From).ToList());
+    }
+
+    private static async Task<IResult> UploadProgressPhoto(
+        [FromForm] IFormFile thumb,
+        [FromForm] IFormFile view,
+        [FromForm] DateTime takenAt,
+        [FromForm] string pose,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        PhotoPose parsedPose = PhotoApiParsing.ParsePose(pose);
+        int thumbSize = thumb.Length > int.MaxValue ? int.MaxValue : (int)thumb.Length;
+        int viewSize = view.Length > int.MaxValue ? int.MaxValue : (int)view.Length;
+
+        await using Stream thumbStream = thumb.OpenReadStream();
+        await using Stream viewStream = view.OpenReadStream();
+
+        Guid id = await mediator.SendAsync<UploadProgressPhotoCommand, Guid>(
+            new UploadProgressPhotoCommand(UserId(httpContext), takenAt, parsedPose, thumbStream, thumbSize, viewStream, viewSize), ct);
+
+        return TypedResults.Ok(new { id });
+    }
+
+    private static async Task<IResult> GetProgressPhotoFile(
+        Guid photoId,
+        [FromQuery] string? size,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (!PhotoApiParsing.TryParseVariant(size, out PhotoFileVariant variant))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "The request is not valid",
+                detail: "Query parameter 'size' must be 'thumb' or 'view'");
+        }
+
+        ProgressPhotoFileResponse file = await mediator.QueryAsync<GetProgressPhotoFileQuery, ProgressPhotoFileResponse>(
+            new GetProgressPhotoFileQuery(photoId, UserId(httpContext), variant), ct);
+
+        httpContext.Response.Headers.CacheControl = "private, no-store";
+        return TypedResults.File(file.Content, contentType: "application/octet-stream");
+    }
+
+    private static async Task<IResult> CorrectProgressPhoto(
+        Guid photoId,
+        CorrectProgressPhotoRequest request,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        PhotoPose parsedPose = PhotoApiParsing.ParsePose(request.Pose);
+        await mediator.SendAsync(
+            new CorrectProgressPhotoCommand(photoId, UserId(httpContext), request.TakenAt, parsedPose), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> DeleteProgressPhoto(Guid photoId, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        await mediator.SendAsync(new DeleteProgressPhotoCommand(photoId, UserId(httpContext)), ct);
         return TypedResults.NoContent();
     }
 }
