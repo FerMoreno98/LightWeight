@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { NearestWeightDto, PhotoCheckInDto, PhotoItemDto, PhotoPose } from '../../data/progress-photos-api.service';
 import { ProgressPhotosStore } from '../../state/progress-photos.store';
 import { PhotoCheckInSheet } from '../photo-checkin-sheet/photo-checkin-sheet';
+import { PhotoCompareSheet } from '../photo-compare-sheet/photo-compare-sheet';
 import { PhotoViewerDialog } from '../photo-viewer-dialog/photo-viewer-dialog';
 import {
     formatCheckInDate,
@@ -36,7 +37,7 @@ export interface FilteredPhotoCard {
 @Component({
     selector: 'app-photos-panel',
     standalone: true,
-    imports: [FormsModule, PhotoCheckInSheet, PhotoViewerDialog],
+    imports: [FormsModule, PhotoCheckInSheet, PhotoCompareSheet, PhotoViewerDialog],
     templateUrl: './photos-panel.html',
     styleUrl: './photos-panel.css',
     host: {
@@ -74,11 +75,16 @@ export class PhotosPanel implements OnInit, OnDestroy {
     resetModalOpen = signal(false);
     resetPhraseInput = signal('');
 
-    // Gallery, upload sheet & viewer state
+    // Gallery, upload sheet, viewer & comparator state
     poseFilter = signal<PoseFilter>('all');
     checkInSheetOpen = signal(false);
     checkInInitialDate = signal<string | null>(null);
     viewingPhoto = signal<{ photo: PhotoItemDto; nearestWeight: NearestWeightDto | null } | null>(null);
+
+    compareSelecting = signal(false);
+    compareSelectedIds = signal<string[]>([]);
+    compareSheetOpen = signal(false);
+    compareInitialPair = signal<[string | null, string | null]>([null, null]);
 
     thumbUrls = signal<Record<string, string>>({});
     failedThumbs = signal<Record<string, boolean>>({});
@@ -118,6 +124,19 @@ export class PhotosPanel implements OnInit, OnDestroy {
         () => this.resetPhraseInput().trim() === RESET_VAULT_CONFIRMATION_PHRASE
     );
     readonly canConfirmReset = computed(() => !this.store.busy() && this.resetPhraseMatches());
+
+    /** At least two photos are needed to compare side by side */
+    readonly canCompare = computed(() => {
+        if (this.store.totalSessions() >= 2) {
+            return true;
+        }
+        let count = 0;
+        for (const session of this.store.sessions()) {
+            count += session.photos.length;
+            if (count >= 2) return true;
+        }
+        return false;
+    });
 
     /** Flattened photo cards used when the user filters by a single pose */
     readonly filteredPoseCards = computed<FilteredPhotoCard[]>(() => {
@@ -187,6 +206,58 @@ export class PhotosPanel implements OnInit, OnDestroy {
 
     closeViewer(): void {
         this.viewingPhoto.set(null);
+    }
+
+    /** Handles photo tap: either toggles selection in compare mode or opens the full viewer */
+    onPhotoClick(photo: PhotoItemDto, nearestWeight: NearestWeightDto | null): void {
+        if (!this.compareSelecting()) {
+            this.openViewer(photo, nearestWeight);
+            return;
+        }
+
+        const current = this.compareSelectedIds();
+        if (current.includes(photo.id)) {
+            this.compareSelectedIds.set(current.filter((id) => id !== photo.id));
+            return;
+        }
+
+        const next = [...current, photo.id].slice(0, 2);
+        this.compareSelectedIds.set(next);
+
+        if (next.length === 2) {
+            this.compareInitialPair.set([next[0], next[1]]);
+            this.compareSheetOpen.set(true);
+        }
+    }
+
+    compareSelectionIndex(photoId: string): number {
+        return this.compareSelectedIds().indexOf(photoId) + 1;
+    }
+
+    toggleCompareMode(): void {
+        if (this.compareSelecting()) {
+            this.cancelCompareMode();
+        } else {
+            this.compareSelectedIds.set([]);
+            this.compareSelecting.set(true);
+        }
+    }
+
+    cancelCompareMode(): void {
+        this.compareSelecting.set(false);
+        this.compareSelectedIds.set([]);
+    }
+
+    openCompareFromHistory(): void {
+        this.compareInitialPair.set([null, null]);
+        this.compareSheetOpen.set(true);
+    }
+
+    closeCompareSheet(): void {
+        this.compareSheetOpen.set(false);
+        this.compareSelecting.set(false);
+        this.compareSelectedIds.set([]);
+        this.compareInitialPair.set([null, null]);
     }
 
     async submitCreateVault(): Promise<void> {
@@ -274,6 +345,8 @@ export class PhotosPanel implements OnInit, OnDestroy {
             this.closeResetModal();
         } else if (this.changePasswordOpen()) {
             this.closeChangePasswordModal();
+        } else if (this.compareSelecting() && !this.compareSheetOpen()) {
+            this.cancelCompareMode();
         }
     }
 

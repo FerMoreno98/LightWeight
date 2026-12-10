@@ -16,6 +16,8 @@ import {
     PhotoVaultDto,
     ProgressPhotosApiService,
 } from '../data/progress-photos-api.service';
+import { DashboardApiService, EvolutionPoint } from '../../Dashboard/data/dashboard-api.service';
+import { BodyMetricsChartsStore } from '../../Dashboard/state/body-metrics-charts.store';
 import { buildTakenAtUtc, PHOTO_POSES } from '../UI/photos-panel/photo-utils';
 
 export type PhotoVaultStatus = 'loading' | 'no-vault' | 'locked' | 'unlocked' | 'error';
@@ -38,6 +40,8 @@ export class ProgressPhotosStore {
     private api = inject(ProgressPhotosApiService);
     private crypto = inject(PhotoCryptoService);
     private processPhoto = inject(PHOTO_PROCESSOR);
+    private dashboardApi = inject(DashboardApiService);
+    private chartsStore = inject(BodyMetricsChartsStore);
 
     private _initialized = signal(false);
     private _loadError = signal(false);
@@ -53,6 +57,12 @@ export class ProgressPhotosStore {
     private _loadingGallery = signal(false);
     private _loadingMore = signal(false);
     private _galleryError = signal<string | null>(null);
+
+    // Comparator full check-in index & waist measurements
+    private _allCheckIns = signal<PhotoCheckInDto[]>([]);
+    private _loadingCheckIns = signal(false);
+    private _perimeters = signal<EvolutionPoint[]>([]);
+    private _perimetersLoaded = false;
 
     // Upload progress state
     private _uploading = signal(false);
@@ -73,6 +83,10 @@ export class ProgressPhotosStore {
     readonly loadingGallery = this._loadingGallery.asReadonly();
     readonly loadingMore = this._loadingMore.asReadonly();
     readonly galleryError = this._galleryError.asReadonly();
+
+    readonly allCheckIns = this._allCheckIns.asReadonly();
+    readonly loadingCheckIns = this._loadingCheckIns.asReadonly();
+    readonly perimeters = this._perimeters.asReadonly();
 
     readonly uploading = this._uploading.asReadonly();
     readonly uploadProgress = this._uploadProgress.asReadonly();
@@ -381,6 +395,39 @@ export class ProgressPhotosStore {
         }
     }
 
+    /** Loads the full check-in index (every date) and perimeters evolution for the side-by-side comparator */
+    async loadComparatorData(): Promise<void> {
+        this._loadingCheckIns.set(true);
+        try {
+            const checkInsPromise = firstValueFrom(this.api.getCheckIns()).catch(() => this._sessions());
+            const perimetersPromise = this.loadPerimetersOnce();
+
+            const [checkIns] = await Promise.all([checkInsPromise, perimetersPromise]);
+            this._allCheckIns.set(checkIns);
+        } finally {
+            this._loadingCheckIns.set(false);
+        }
+    }
+
+    private async loadPerimetersOnce(): Promise<void> {
+        // Reuse perimeters already loaded by the Evolution charts tab when available
+        if (this.chartsStore.loaded()) {
+            this._perimeters.set(this.chartsStore.perimeters());
+            this._perimetersLoaded = true;
+            return;
+        }
+        if (this._perimetersLoaded) {
+            return;
+        }
+        try {
+            const points = await firstValueFrom(this.dashboardApi.GetPerimetersEvolution());
+            this._perimeters.set(points);
+            this._perimetersLoaded = true;
+        } catch {
+            // Non-critical: comparator still shows photos and weight chips without waist
+        }
+    }
+
     /** Returns an already-cached decrypted object URL synchronously, or null if not yet loaded */
     peekPhotoUrl(photoId: string, variant: PhotoFileVariant): string | null {
         return this.urlCache.get(cacheKey(photoId, variant)) ?? null;
@@ -457,6 +504,9 @@ export class ProgressPhotosStore {
     private resetGalleryState(): void {
         this.revokeAllUrls();
         this._sessions.set([]);
+        this._allCheckIns.set([]);
+        this._perimeters.set([]);
+        this._perimetersLoaded = false;
         this._totalSessions.set(0);
         this._hasMore.set(false);
         this._galleryLoaded.set(false);

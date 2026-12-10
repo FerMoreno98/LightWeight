@@ -1,0 +1,187 @@
+@if (open()) {
+  <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    <div class="backdrop-fade absolute inset-0 bg-black/80 backdrop-blur-sm" (click)="close()"></div>
+
+    <div
+      class="dialog-pop relative flex max-h-[95vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-2xl shadow-black/60 sm:rounded-xl"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="compare-sheet-title"
+    >
+      <!-- Header -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 id="compare-sheet-title" class="text-base font-semibold text-fg sm:text-lg">Comparar fotos</h2>
+          @if (elapsedLabel(); as elapsed) {
+            <span class="badge badge-neutral">{{ elapsed }}</span>
+          }
+          @if (weightDeltaLabel(); as wDelta) {
+            <span class="badge badge-accent">Peso {{ wDelta }}</span>
+          }
+          @if (waistDeltaLabel(); as cDelta) {
+            <span class="badge badge-info">Cintura {{ cDelta }}</span>
+          }
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            (click)="swapSides()"
+            class="btn btn-secondary btn-sm"
+            aria-label="Intercambiar fotos izquierda y derecha"
+          >
+            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+            </svg>
+            <span class="hidden sm:inline">Intercambiar</span>
+          </button>
+          <button
+            type="button"
+            (click)="close()"
+            class="btn-icon text-muted hover:bg-raised hover:text-fg"
+            aria-label="Cerrar comparador"
+          >
+            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Two aligned side-by-side comparison columns -->
+      <div class="grid flex-1 grid-cols-2 gap-2.5 overflow-y-auto p-3 sm:gap-4 sm:p-5">
+        <!-- Left column ("Antes") -->
+        <div class="flex min-w-0 flex-col gap-2.5">
+          <label class="block">
+            <span class="eyebrow block">Antes</span>
+            <select
+              name="compareLeft"
+              [ngModel]="leftId()"
+              (ngModelChange)="leftId.set($event)"
+              class="input mt-1 text-xs sm:text-sm"
+            >
+              @for (opt of options(); track opt.photo.id) {
+                <option [value]="opt.photo.id">{{ opt.optionLabel }}</option>
+              }
+            </select>
+          </label>
+
+          <div class="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-xl border border-line bg-canvas">
+            @if (leftUrl(); as src) {
+              <img
+                [src]="src"
+                [alt]="'Antes - ' + (leftOption() ? poseLabel(leftOption()!.photo.pose) : '')"
+                class="size-full object-contain"
+              />
+            } @else if (leftFailed()) {
+              <p class="px-3 text-center text-xs text-danger">Error al descifrar</p>
+            } @else {
+              @if (leftThumbFallback(); as thumb) {
+                <img [src]="thumb" alt="" class="size-full object-contain opacity-60 blur-[2px]" />
+              }
+              <div class="absolute inset-0 flex items-center justify-center">
+                <svg class="size-5 animate-spin text-accent" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"></path>
+                </svg>
+              </div>
+            }
+          </div>
+
+          @if (leftOption(); as left) {
+            <div class="space-y-1.5">
+              <p class="truncate text-xs font-semibold capitalize text-fg sm:text-sm">
+                {{ formatCheckInDate(left.date) }}
+              </p>
+              <div class="flex flex-wrap gap-1.5">
+                <span class="badge badge-neutral">{{ poseLabel(left.photo.pose) }}</span>
+                @if (left.nearestWeight; as w) {
+                  <span class="badge badge-accent">
+                    {{ formatWeightKg(w.weight) }}
+                    @if (!w.isExactDay) {
+                      <span class="font-normal opacity-80">· {{ formatShortUtcDay(w.measuredAt) }}</span>
+                    }
+                  </span>
+                }
+                @if (left.nearestWaist; as c) {
+                  <span class="badge badge-info">
+                    Cintura {{ formatWaistCm(c.waist) }}
+                    @if (!c.isExactDay) {
+                      <span class="font-normal opacity-80">· {{ formatShortUtcDay(c.measuredAt) }}</span>
+                    }
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+
+        <!-- Right column ("Después") -->
+        <div class="flex min-w-0 flex-col gap-2.5">
+          <label class="block">
+            <span class="eyebrow block">Después</span>
+            <select
+              name="compareRight"
+              [ngModel]="rightId()"
+              (ngModelChange)="rightId.set($event)"
+              class="input mt-1 text-xs sm:text-sm"
+            >
+              @for (opt of options(); track opt.photo.id) {
+                <option [value]="opt.photo.id">{{ opt.optionLabel }}</option>
+              }
+            </select>
+          </label>
+
+          <div class="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-xl border border-line bg-canvas">
+            @if (rightUrl(); as src) {
+              <img
+                [src]="src"
+                [alt]="'Después - ' + (rightOption() ? poseLabel(rightOption()!.photo.pose) : '')"
+                class="size-full object-contain"
+              />
+            } @else if (rightFailed()) {
+              <p class="px-3 text-center text-xs text-danger">Error al descifrar</p>
+            } @else {
+              @if (rightThumbFallback(); as thumb) {
+                <img [src]="thumb" alt="" class="size-full object-contain opacity-60 blur-[2px]" />
+              }
+              <div class="absolute inset-0 flex items-center justify-center">
+                <svg class="size-5 animate-spin text-accent" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"></path>
+                </svg>
+              </div>
+            }
+          </div>
+
+          @if (rightOption(); as right) {
+            <div class="space-y-1.5">
+              <p class="truncate text-xs font-semibold capitalize text-fg sm:text-sm">
+                {{ formatCheckInDate(right.date) }}
+              </p>
+              <div class="flex flex-wrap gap-1.5">
+                <span class="badge badge-neutral">{{ poseLabel(right.photo.pose) }}</span>
+                @if (right.nearestWeight; as w) {
+                  <span class="badge badge-accent">
+                    {{ formatWeightKg(w.weight) }}
+                    @if (!w.isExactDay) {
+                      <span class="font-normal opacity-80">· {{ formatShortUtcDay(w.measuredAt) }}</span>
+                    }
+                  </span>
+                }
+                @if (right.nearestWaist; as c) {
+                  <span class="badge badge-info">
+                    Cintura {{ formatWaistCm(c.waist) }}
+                    @if (!c.isExactDay) {
+                      <span class="font-normal opacity-80">· {{ formatShortUtcDay(c.measuredAt) }}</span>
+                    }
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+}

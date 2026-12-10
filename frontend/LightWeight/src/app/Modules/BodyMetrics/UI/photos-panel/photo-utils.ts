@@ -36,6 +36,20 @@ const WEIGHT_FORMATTER = new Intl.NumberFormat('es-ES', {
     maximumFractionDigits: 1,
 });
 
+export interface NearestWaist {
+    waist: number;
+    measuredAt: string;
+    isExactDay: boolean;
+}
+
+export interface PerimeterLikePoint {
+    measuredAt: string;
+    [field: string]: number | string | null | undefined;
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const NEAREST_MEASUREMENT_WINDOW_DAYS = 7;
+
 export function poseLabel(pose: PhotoPose): string {
     return POSE_LABEL_MAP[pose];
 }
@@ -67,6 +81,88 @@ export function formatShortUtcDay(isoTimestamp: string): string {
 
 export function formatWeightKg(weight: number): string {
     return `${WEIGHT_FORMATTER.format(weight)} kg`;
+}
+
+export function formatWaistCm(waist: number): string {
+    return `${WEIGHT_FORMATTER.format(waist)} cm`;
+}
+
+export function formatSignedDelta(delta: number, unit: string): string {
+    const rounded = Math.round(delta * 10) / 10;
+    const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
+    return `${sign}${WEIGHT_FORMATTER.format(Math.abs(rounded))} ${unit}`;
+}
+
+/** Whole calendar days between two YYYY-MM-DD UTC dates (positive when second > first) */
+export function daysBetweenYmd(firstYmd: string, secondYmd: string): number {
+    const a = Date.parse(`${firstYmd}T00:00:00Z`);
+    const b = Date.parse(`${secondYmd}T00:00:00Z`);
+    if (Number.isNaN(a) || Number.isNaN(b)) {
+        return 0;
+    }
+    return Math.round((b - a) / MS_PER_DAY);
+}
+
+export function formatElapsedDays(days: number): string {
+    const abs = Math.abs(days);
+    if (abs === 0) return 'Mismo día';
+    if (abs === 1) return '1 día';
+    if (abs < 21) return `${abs} días`;
+    const weeks = Math.round(abs / 7);
+    return `${abs} días (~${weeks} sem)`;
+}
+
+/**
+ * Finds the waist perimeter measurement closest to a check-in date within a ±7-day window
+ * (mirroring backend NearestWeightMatcher: prefers exact calendar day, then smallest day distance, then latest).
+ */
+export function findNearestWaist(
+    dateYmd: string,
+    perimeters: readonly PerimeterLikePoint[],
+    windowDays = NEAREST_MEASUREMENT_WINDOW_DAYS
+): NearestWaist | null {
+    const targetMs = Date.parse(`${dateYmd}T00:00:00Z`);
+    if (Number.isNaN(targetMs) || perimeters.length === 0) {
+        return null;
+    }
+
+    let best: { waist: number; measuredAt: string; dayDistance: number; timestamp: number } | null = null;
+
+    for (const point of perimeters) {
+        const rawWaist = point['waist'];
+        if (typeof rawWaist !== 'number' || !Number.isFinite(rawWaist)) {
+            continue;
+        }
+        const pointDayYmd = point.measuredAt.slice(0, 10);
+        const pointDayMs = Date.parse(`${pointDayYmd}T00:00:00Z`);
+        const timestamp = Date.parse(point.measuredAt);
+        if (Number.isNaN(pointDayMs) || Number.isNaN(timestamp)) {
+            continue;
+        }
+
+        const dayDistance = Math.abs(Math.round((pointDayMs - targetMs) / MS_PER_DAY));
+        if (dayDistance > windowDays) {
+            continue;
+        }
+
+        if (
+            !best ||
+            dayDistance < best.dayDistance ||
+            (dayDistance === best.dayDistance && timestamp > best.timestamp)
+        ) {
+            best = { waist: rawWaist, measuredAt: point.measuredAt, dayDistance, timestamp };
+        }
+    }
+
+    if (!best) {
+        return null;
+    }
+
+    return {
+        waist: best.waist,
+        measuredAt: best.measuredAt,
+        isExactDay: best.dayDistance === 0,
+    };
 }
 
 /** Extracts YYYY-MM-DD from an ISO timestamp in UTC (matching backend check-in date grouping) */

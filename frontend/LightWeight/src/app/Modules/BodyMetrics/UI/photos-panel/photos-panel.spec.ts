@@ -12,6 +12,9 @@ class MockProgressPhotosStore {
     vault = signal(null);
 
     sessions = signal<PhotoCheckInDto[]>([]);
+    allCheckIns = signal<PhotoCheckInDto[]>([]);
+    loadingCheckIns = signal(false);
+    perimeters = signal([]);
     totalSessions = signal(0);
     hasMore = signal(false);
     galleryLoaded = signal(true);
@@ -37,6 +40,7 @@ class MockProgressPhotosStore {
     });
     loadHistory = vi.fn(async () => true);
     loadMore = vi.fn(async () => true);
+    loadComparatorData = vi.fn(async () => undefined);
     uploadCheckIn = vi.fn(async () => ({ uploaded: [], failed: [], errorMessage: null }));
     correctPhoto = vi.fn(async () => true);
     deletePhoto = vi.fn(async () => true);
@@ -201,5 +205,25 @@ describe('PhotosPanel', () => {
         // Leaving the tab revokes all decrypted object URLs
         fixture.destroy();
         expect(store.revokeAllUrls).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the side-by-side comparator once the user selects two photos in compare mode', () => {
+        store.status.set('unlocked');
+        store.sessions.set(sampleSessions);
+        fixture.detectChanges();
+
+        expect(component.canCompare()).toBe(true);
+
+        component.toggleCompareMode();
+        expect(component.compareSelecting()).toBe(true);
+
+        const [first, second] = sampleSessions[0].photos;
+        component.onPhotoClick(first, sampleSessions[0].nearestWeight);
+        expect(component.compareSelectedIds()).toEqual([first.id]);
+        expect(component.compareSheetOpen()).toBe(false);
+
+        component.onPhotoClick(second, sampleSessions[0].nearestWeight);
+        expect(component.compareSheetOpen()).toBe(true);
+        expect(component.compareInitialPair()).toEqual([first.id, second.id]);
     });
 });
