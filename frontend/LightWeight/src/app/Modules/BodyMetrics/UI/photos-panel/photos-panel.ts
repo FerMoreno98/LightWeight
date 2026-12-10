@@ -1,6 +1,16 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NearestWeightDto, PhotoCheckInDto, PhotoItemDto, PhotoPose } from '../../data/progress-photos-api.service';
 import { ProgressPhotosStore } from '../../state/progress-photos.store';
+import { PhotoCheckInSheet } from '../photo-checkin-sheet/photo-checkin-sheet';
+import { PhotoViewerDialog } from '../photo-viewer-dialog/photo-viewer-dialog';
+import {
+    formatCheckInDate,
+    formatShortUtcDay,
+    formatWeightKg,
+    PHOTO_POSES,
+    poseLabel,
+} from './photo-utils';
 
 /** Minimum recommended length for the non-recoverable photo encryption password */
 export const MIN_PHOTO_PASSWORD_LENGTH = 8;
@@ -9,25 +19,39 @@ export const MIN_PHOTO_PASSWORD_LENGTH = 8;
 export const RESET_VAULT_CONFIRMATION_PHRASE =
     'Estoy seguro de que quiero borrar mis imágenes permanentemente';
 
+export type PoseFilter = 'all' | PhotoPose;
+
+export interface FilteredPhotoCard {
+    photo: PhotoItemDto;
+    date: string;
+    nearestWeight: NearestWeightDto | null;
+}
+
 /**
  * Container for the "Fotos" tab inside BodyMetrics:
- * handles creating the E2E photo vault, unlocking it on the current device,
- * changing the photo password and resetting a forgotten vault.
+ * - Vault lifecycle: create password, unlock on this device, change password, destructive reset.
+ * - Unlocked view (Option A): check-in gallery grouped by day (3 pose columns), pose filter,
+ *   "+ Check-in" upload sheet and full-resolution photo viewer with edit/delete.
  */
 @Component({
     selector: 'app-photos-panel',
     standalone: true,
-    imports: [FormsModule],
+    imports: [FormsModule, PhotoCheckInSheet, PhotoViewerDialog],
     templateUrl: './photos-panel.html',
     styleUrl: './photos-panel.css',
     host: {
         '(document:keydown.escape)': 'onEscape()',
     },
 })
-export class PhotosPanel implements OnInit {
+export class PhotosPanel implements OnInit, OnDestroy {
     protected readonly store = inject(ProgressPhotosStore);
     protected readonly minPasswordLength = MIN_PHOTO_PASSWORD_LENGTH;
     protected readonly resetPhrase = RESET_VAULT_CONFIRMATION_PHRASE;
+    protected readonly poses = PHOTO_POSES;
+    protected readonly poseLabel = poseLabel;
+    protected readonly formatCheckInDate = formatCheckInDate;
+    protected readonly formatShortUtcDay = formatShortUtcDay;
+    protected readonly formatWeightKg = formatWeightKg;
 
     // Create vault form
     createPassword = signal('');
@@ -49,6 +73,17 @@ export class PhotosPanel implements OnInit {
     // Reset ("forgot password") modal
     resetModalOpen = signal(false);
     resetPhraseInput = signal('');
+
+    // Gallery, upload sheet & viewer state
+    poseFilter = signal<PoseFilter>('all');
+    checkInSheetOpen = signal(false);
+    checkInInitialDate = signal<string | null>(null);
+    viewingPhoto = signal<{ photo: PhotoItemDto; nearestWeight: NearestWeightDto | null } | null>(null);
+
+    thumbUrls = signal<Record<string, string>>({});
+    failedThumbs = signal<Record<string, boolean>>({});
+
+    private destroyed = false;
 
     readonly createTooShort = computed(
         () => this.createPassword().length > 0 && this.createPassword().length < MIN_PHOTO_PASSWORD_LENGTH
@@ -84,12 +119,74 @@ export class PhotosPanel implements OnInit {
     );
     readonly canConfirmReset = computed(() => !this.store.busy() && this.resetPhraseMatches());
 
+    /** Flattened photo cards used when the user filters by a single pose */
+    readonly filteredPoseCards = computed<FilteredPhotoCard[]>(() => {
+        const filter = this.poseFilter();
+        if (filter === 'all') {
+            return [];
+        }
+        const cards: FilteredPhotoCard[] = [];
+        for (const session of this.store.sessions()) {
+            for (const photo of session.photos) {
+                if (photo.pose === filter) {
+                    cards.push({
+                        photo,
+                        date: session.date,
+                        nearestWeight: session.nearestWeight,
+                    });
+                }
+            }
+        }
+        return cards;
+    });
+
+    constructor() {
+        // Decrypt and cache thumbnail object URLs as sessions arrive while unlocked
+        effect(() => {
+            if (this.store.status() !== 'unlocked') {
+                this.thumbUrls.set({});
+                this.failedThumbs.set({});
+                return;
+            }
+            const sessions = this.store.sessions();
+            this.ensureThumbnailsLoaded(sessions);
+        });
+    }
+
     ngOnInit(): void {
         void this.store.init();
     }
 
+    ngOnDestroy(): void {
+        this.destroyed = true;
+        // Release decrypted blob: URLs whenever the user leaves the Photos tab
+        this.store.revokeAllUrls();
+    }
+
     retry(): void {
         void this.store.init(true);
+    }
+
+    photosForPose(session: PhotoCheckInDto, pose: PhotoPose): PhotoItemDto[] {
+        return session.photos.filter((p) => p.pose === pose);
+    }
+
+    openCheckInSheet(dateYmd: string | null = null): void {
+        this.checkInInitialDate.set(dateYmd);
+        this.checkInSheetOpen.set(true);
+    }
+
+    closeCheckInSheet(): void {
+        this.checkInSheetOpen.set(false);
+        this.checkInInitialDate.set(null);
+    }
+
+    openViewer(photo: PhotoItemDto, nearestWeight: NearestWeightDto | null): void {
+        this.viewingPhoto.set({ photo, nearestWeight });
+    }
+
+    closeViewer(): void {
+        this.viewingPhoto.set(null);
     }
 
     async submitCreateVault(): Promise<void> {
@@ -177,6 +274,38 @@ export class PhotosPanel implements OnInit {
             this.closeResetModal();
         } else if (this.changePasswordOpen()) {
             this.closeChangePasswordModal();
+        }
+    }
+
+    private ensureThumbnailsLoaded(sessions: readonly PhotoCheckInDto[]): void {
+        const currentUrls = this.thumbUrls();
+        const currentFailed = this.failedThumbs();
+
+        for (const session of sessions) {
+            for (const photo of session.photos) {
+                if (currentUrls[photo.id] || currentFailed[photo.id]) {
+                    continue;
+                }
+
+                const cached = this.store.peekPhotoUrl(photo.id, 'thumb');
+                if (cached) {
+                    this.thumbUrls.update((map) => ({ ...map, [photo.id]: cached }));
+                    continue;
+                }
+
+                void this.store
+                    .getPhotoUrl(photo.id, 'thumb')
+                    .then((url) => {
+                        if (!this.destroyed) {
+                            this.thumbUrls.update((map) => ({ ...map, [photo.id]: url }));
+                        }
+                    })
+                    .catch(() => {
+                        if (!this.destroyed) {
+                            this.failedThumbs.update((map) => ({ ...map, [photo.id]: true }));
+                        }
+                    });
+            }
         }
     }
 }

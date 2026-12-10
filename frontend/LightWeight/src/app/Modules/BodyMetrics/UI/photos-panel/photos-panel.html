@@ -177,6 +177,7 @@
 
   @case ('unlocked') {
     <section class="space-y-5 fade-slide-in">
+      <!-- Top action bar -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2.5">
           <h2 class="text-lg font-semibold text-fg">Fotos de progreso</h2>
@@ -188,13 +189,25 @@
           </span>
         </div>
 
-        <button
-          type="button"
-          (click)="openChangePasswordModal()"
-          class="btn btn-secondary btn-sm"
-        >
-          Cambiar contraseña
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            (click)="openChangePasswordModal()"
+            class="btn btn-secondary btn-sm"
+          >
+            Cambiar contraseña
+          </button>
+          <button
+            type="button"
+            (click)="openCheckInSheet()"
+            class="btn btn-primary btn-sm"
+          >
+            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2.25" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            Check-in
+          </button>
+        </div>
       </div>
 
       @if (passwordChangedNotice()) {
@@ -211,22 +224,208 @@
         </div>
       }
 
-      <!-- Gallery & check-in upload arrive in Step 4 -->
-      <div class="empty-state">
-        <div class="flex size-12 items-center justify-center rounded-full bg-accent/12 text-accent">
-          <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
-          </svg>
+      @if (store.galleryError()) {
+        <div class="alert-error flex items-center justify-between gap-3">
+          <span>{{ store.galleryError() }}</span>
+          <button type="button" (click)="store.loadHistory()" class="text-xs font-semibold text-fg underline">
+            Reintentar
+          </button>
         </div>
-        <p class="text-sm font-medium text-soft">Caja desbloqueada en este dispositivo</p>
-        <p class="max-w-sm text-xs text-subtle">
-          Tus fotos estarán cifradas con tu clave local. En el siguiente bloque añadiremos la subida de check-ins y la galería.
-        </p>
-      </div>
+      }
+
+      <!-- Pose filter pills (shown once the user has at least one check-in) -->
+      @if (store.sessions().length > 0) {
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por pose">
+          <button
+            type="button"
+            (click)="poseFilter.set('all')"
+            class="rounded-full px-3 py-1.5 text-xs font-semibold transition"
+            [class]="poseFilter() === 'all' ? 'bg-accent text-accent-ink' : 'border border-line bg-surface text-soft hover:bg-raised hover:text-fg'"
+          >
+            Todas
+          </button>
+          @for (pose of poses; track pose.key) {
+            <button
+              type="button"
+              (click)="poseFilter.set(pose.key)"
+              class="rounded-full px-3 py-1.5 text-xs font-semibold transition"
+              [class]="poseFilter() === pose.key ? 'bg-accent text-accent-ink' : 'border border-line bg-surface text-soft hover:bg-raised hover:text-fg'"
+            >
+              {{ pose.label }}
+            </button>
+          }
+        </div>
+      }
+
+      <!-- Gallery content -->
+      @if (store.loadingGallery() && !store.galleryLoaded()) {
+        <div class="space-y-4">
+          @for (item of [1, 2]; track item) {
+            <div class="skeleton h-64"></div>
+          }
+        </div>
+      } @else if (store.sessions().length === 0) {
+        <div class="empty-state">
+          <div class="flex size-12 items-center justify-center rounded-full bg-accent/12 text-accent">
+            <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+            </svg>
+          </div>
+          <p class="text-sm font-medium text-soft">Todavía no has subido ninguna foto de progreso</p>
+          <p class="max-w-sm text-xs text-subtle">
+            Sube tu primer check-in con pose frontal, lateral o espalda. Solo tú podrás verlas.
+          </p>
+          <button type="button" (click)="openCheckInSheet()" class="btn btn-primary btn-sm mt-1">
+            + Primer check-in
+          </button>
+        </div>
+      } @else if (poseFilter() === 'all') {
+        <!-- Check-in cards (newest first, 3 pose columns per check-in) -->
+        <div class="space-y-4">
+          @for (session of store.sessions(); track session.date) {
+            <article class="card p-4 sm:p-5">
+              <header class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold capitalize text-fg sm:text-base">
+                  {{ formatCheckInDate(session.date) }}
+                </h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (session.nearestWeight; as weight) {
+                    <span class="badge badge-neutral">
+                      {{ formatWeightKg(weight.weight) }}
+                      @if (!weight.isExactDay) {
+                        <span class="font-normal text-subtle">· {{ formatShortUtcDay(weight.measuredAt) }}</span>
+                      }
+                    </span>
+                  }
+                  <span class="text-xs text-subtle">
+                    {{ session.photos.length }} {{ session.photos.length === 1 ? 'foto' : 'fotos' }}
+                  </span>
+                </div>
+              </header>
+
+              <div class="grid grid-cols-3 gap-2.5 sm:gap-4">
+                @for (pose of poses; track pose.key) {
+                  @let posePhotos = photosForPose(session, pose.key);
+                  <div class="space-y-2">
+                    @if (posePhotos.length > 0) {
+                      @for (photo of posePhotos; track photo.id) {
+                        <button
+                          type="button"
+                          (click)="openViewer(photo, session.nearestWeight)"
+                          class="group relative block aspect-[3/4] w-full overflow-hidden rounded-xl border border-line bg-canvas text-left transition hover:border-accent/60"
+                          [attr.aria-label]="'Ver foto ' + pose.label + ' del ' + formatCheckInDate(session.date)"
+                        >
+                          @if (thumbUrls()[photo.id]; as src) {
+                            <img
+                              [src]="src"
+                              [alt]="'Foto ' + pose.label"
+                              class="size-full object-cover transition duration-200 group-hover:scale-[1.02]"
+                            />
+                          } @else if (failedThumbs()[photo.id]) {
+                            <div class="flex size-full items-center justify-center px-2 text-center text-xs text-danger">
+                              Error al descifrar
+                            </div>
+                          } @else {
+                            <div class="size-full animate-pulse bg-raised"></div>
+                          }
+                          <span class="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-canvas/80 px-2 py-0.5 text-[11px] font-medium text-fg backdrop-blur-sm">
+                            {{ pose.label }}
+                          </span>
+                        </button>
+                      }
+                    } @else {
+                      <button
+                        type="button"
+                        (click)="openCheckInSheet(session.date)"
+                        class="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line bg-canvas/35 px-2 text-center text-subtle transition hover:border-line-strong hover:bg-raised/40 hover:text-soft"
+                        [attr.aria-label]="'Añadir foto ' + pose.label + ' del ' + formatCheckInDate(session.date)"
+                      >
+                        <svg class="size-4 opacity-70" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                        </svg>
+                        <span class="text-[11px] font-medium">{{ pose.label }}</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      } @else {
+        <!-- Filtered single-pose view -->
+        @if (filteredPoseCards().length === 0) {
+          <div class="empty-state">
+            <p class="text-sm font-medium text-soft">
+              No hay fotos de pose {{ poseLabel($any(poseFilter())).toLowerCase() }} en los check-ins cargados
+            </p>
+            <button type="button" (click)="poseFilter.set('all')" class="btn btn-secondary btn-sm">
+              Ver todas las poses
+            </button>
+          </div>
+        } @else {
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            @for (card of filteredPoseCards(); track card.photo.id) {
+              <button
+                type="button"
+                (click)="openViewer(card.photo, card.nearestWeight)"
+                class="group relative block aspect-[3/4] w-full overflow-hidden rounded-xl border border-line bg-canvas text-left transition hover:border-accent/60"
+              >
+                @if (thumbUrls()[card.photo.id]; as src) {
+                  <img
+                    [src]="src"
+                    [alt]="'Foto ' + poseLabel(card.photo.pose)"
+                    class="size-full object-cover transition duration-200 group-hover:scale-[1.02]"
+                  />
+                } @else if (failedThumbs()[card.photo.id]) {
+                  <div class="flex size-full items-center justify-center px-2 text-center text-xs text-danger">
+                    Error al descifrar
+                  </div>
+                } @else {
+                  <div class="size-full animate-pulse bg-raised"></div>
+                }
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2.5 pt-8">
+                  <p class="truncate text-xs font-semibold capitalize text-fg">{{ formatCheckInDate(card.date) }}</p>
+                  @if (card.nearestWeight; as weight) {
+                    <p class="text-[11px] text-soft">{{ formatWeightKg(weight.weight) }}</p>
+                  }
+                </div>
+              </button>
+            }
+          </div>
+        }
+      }
+
+      @if (store.hasMore()) {
+        <div class="flex justify-center pt-2">
+          <button
+            type="button"
+            (click)="store.loadMore()"
+            [disabled]="store.loadingMore()"
+            class="btn btn-secondary"
+          >
+            {{ store.loadingMore() ? 'Cargando más...' : 'Cargar más check-ins' }}
+          </button>
+        </div>
+      }
     </section>
   }
 }
+
+<!-- Upload Check-in Sheet -->
+<app-photo-checkin-sheet
+  [open]="checkInSheetOpen()"
+  [initialDate]="checkInInitialDate()"
+  (closed)="closeCheckInSheet()"
+/>
+
+<!-- Full-size Photo Viewer (with inline edit + delete confirmation) -->
+<app-photo-viewer-dialog
+  [photo]="viewingPhoto()?.photo ?? null"
+  [nearestWeight]="viewingPhoto()?.nearestWeight ?? null"
+  (closed)="closeViewer()"
+/>
 
 <!-- Destructive Reset ("Forgot password") modal -->
 @if (resetModalOpen()) {

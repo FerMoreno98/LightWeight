@@ -1,3 +1,4 @@
+import { InjectionToken } from '@angular/core';
 import { MIN_ENCRYPTED_BLOB_BYTES } from './photo-crypto.service';
 
 /** Maximum longest-edge dimension for the full comparison/gallery view, in pixels */
@@ -209,3 +210,11 @@ function defaultCreateCanvas(): RenderCanvas {
     }
     return document.createElement('canvas');
 }
+
+export type PhotoProcessorFn = (file: Blob) => Promise<ProcessedProgressPhoto>;
+
+/** Injectable token for image processing so store unit tests can stub canvas rendering cleanly in jsdom */
+export const PHOTO_PROCESSOR = new InjectionToken<PhotoProcessorFn>('PHOTO_PROCESSOR', {
+    providedIn: 'root',
+    factory: () => (file: Blob) => processProgressPhoto(file),
+});

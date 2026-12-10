@@ -1,0 +1,140 @@
+@if (open()) {
+  <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:px-4">
+    <div class="backdrop-fade absolute inset-0 bg-black/60 backdrop-blur-sm" (click)="close()"></div>
+
+    <form
+      (ngSubmit)="submit()"
+      class="dialog-pop relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 shadow-2xl shadow-black/50 sm:rounded-xl sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="checkin-sheet-title"
+    >
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="eyebrow">Nuevo check-in</p>
+          <h2 id="checkin-sheet-title" class="mt-0.5 text-xl font-semibold text-fg">Subir fotos de progreso</h2>
+          <p class="mt-1 text-xs text-muted">
+            Puedes subir una, dos o las tres poses. Se redimensionan, se eliminan sus metadatos EXIF y se cifran antes de salir de tu dispositivo.
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="close()"
+          [disabled]="store.uploading()"
+          class="btn-icon text-muted hover:bg-raised hover:text-fg"
+          aria-label="Cerrar"
+        >
+          <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <label class="mt-5 block max-w-xs">
+        <span class="text-xs font-medium text-soft">Fecha del check-in</span>
+        <input
+          type="date"
+          name="checkInDate"
+          [max]="maxDate"
+          [ngModel]="date()"
+          (ngModelChange)="date.set($event)"
+          [disabled]="store.uploading()"
+          class="input mt-1"
+          [class.input-invalid]="isFutureDate()"
+          required
+        />
+        @if (isFutureDate()) {
+          <span class="mt-1 block text-xs text-danger">La fecha no puede ser futura.</span>
+        }
+      </label>
+
+      <div class="mt-5 grid grid-cols-3 gap-3">
+        @for (pose of poses; track pose.key) {
+          @let previewUrl = previews()[pose.key];
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs font-medium text-soft">{{ pose.label }}</span>
+
+            @if (previewUrl) {
+              <div class="relative aspect-[3/4] overflow-hidden rounded-xl border border-accent/40 bg-canvas">
+                <img
+                  [src]="previewUrl"
+                  [alt]="'Vista previa ' + pose.label"
+                  class="size-full object-cover"
+                />
+                <button
+                  type="button"
+                  (click)="removePose(pose.key)"
+                  [disabled]="store.uploading()"
+                  class="absolute top-2 right-2 flex size-8 items-center justify-center rounded-full bg-canvas/85 text-fg backdrop-blur-sm transition hover:bg-danger hover:text-accent-ink disabled:opacity-50"
+                  [attr.aria-label]="'Quitar foto ' + pose.label"
+                >
+                  <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            } @else {
+              <label
+                class="flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong bg-canvas/60 px-2 text-center transition hover:border-accent/60 hover:bg-raised/60"
+                [class.pointer-events-none]="store.uploading()"
+                [class.opacity-50]="store.uploading()"
+              >
+                <div class="flex size-10 items-center justify-center rounded-full bg-raised text-muted">
+                  <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                  </svg>
+                </div>
+                <span class="text-xs font-medium text-soft">Añadir</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  class="sr-only"
+                  [disabled]="store.uploading()"
+                  (change)="onFileSelected(pose.key, $event)"
+                />
+              </label>
+            }
+          </div>
+        }
+      </div>
+
+      @if (error()) {
+        <p class="alert-error mt-4">{{ error() }}</p>
+      }
+
+      @if (store.uploadProgress(); as progress) {
+        <div class="mt-4 flex items-center gap-2.5 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5 text-xs text-fg">
+          <svg class="size-4 shrink-0 animate-spin text-accent" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"></path>
+          </svg>
+          <span>Cifrando y subiendo foto {{ progress.current }} de {{ progress.total }}...</span>
+        </div>
+      }
+
+      <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="close()"
+          [disabled]="store.uploading()"
+          class="btn btn-secondary"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          [disabled]="!canSubmit()"
+          class="btn btn-primary"
+        >
+          @if (store.uploading()) {
+            Subiendo...
+          } @else if (selectedCount() <= 1) {
+            Subir foto
+          } @else {
+            Subir {{ selectedCount() }} fotos
+          }
+        </button>
+      </div>
+    </form>
+  </div>
+}
