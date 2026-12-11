@@ -1,5 +1,5 @@
 import { inject, Injectable, signal } from "@angular/core";
-import { Exercise, Session, TrainingApiService, Set, SeriesPerGroupPerSession, TrainingTemplate, Program, MacrocycleSummary, MacrocycleDetail, MesocycleDetail, CurrentMicrocycle, SessionWorkout, PreviousExercise, SetValues, SharedProgram, VolumeLandmark, TrainingSetupStatus, MuscleGroup } from "../data/training-api.service";
+import { Exercise, Session, TrainingApiService, Set, SeriesPerGroupPerSession, TrainingTemplate, Program, MacrocycleSummary, MacrocycleDetail, MesocycleDetail, CurrentMicrocycle, SessionWorkout, PreviousExercise, SetValues, SharedProgram, VolumeLandmark, TrainingSetupStatus, MuscleGroup, TrainingLocation } from "../data/training-api.service";
 import { HttpErrorResponse } from "@angular/common/http";
 import { firstValueFrom } from "rxjs";
 
@@ -26,6 +26,7 @@ export class TrainingStore{
     private _mesocycleDetail = signal<MesocycleDetail | null>(null);
     private _currentMicrocycle = signal<CurrentMicrocycle | null>(null);
     private _sessionWorkout = signal<SessionWorkout | null>(null);
+    private _locations = signal<TrainingLocation[]>([]);
     /** Last performance of each exercise, by exercise id. Merged as new exercises are requested */
     private _previousPerformance = signal<Record<string, PreviousExercise>>({});
     /** Goes up every time the planning (programs, templates, sessions, sets) is saved, so views can reload what they derive from it */
@@ -44,6 +45,7 @@ export class TrainingStore{
     mesocycleDetail = this._mesocycleDetail.asReadonly();
     currentMicrocycle = this._currentMicrocycle.asReadonly();
     sessionWorkout = this._sessionWorkout.asReadonly();
+    locations = this._locations.asReadonly();
     previousPerformance = this._previousPerformance.asReadonly();
     planningVersion = this._planningVersion.asReadonly();
 
@@ -233,13 +235,61 @@ export class TrainingStore{
         }
     }
 
+    /** Loads the user's active training locations */
+    async GetTrainingLocations() : Promise<boolean>{
+        try{
+            this._locations.set(await firstValueFrom(this.api.GetTrainingLocations()));
+            return true;
+        }catch{
+            this._error.set('No se han podido cargar las ubicaciones');
+            return false;
+        }
+    }
+
+    /** Creates a location and reloads the list. Returns null on success or a Spanish error message */
+    async CreateTrainingLocation(name : string) : Promise<string | null>{
+        try{
+            await firstValueFrom(this.api.CreateTrainingLocation(name));
+            this._locations.set(await firstValueFrom(this.api.GetTrainingLocations()));
+            return null;
+        }catch(err){
+            if (err instanceof HttpErrorResponse && err.status === 409)
+                return 'Ya tienes una ubicación con ese nombre.';
+            return 'No se ha podido crear la ubicación.';
+        }
+    }
+
+    /** Renames a location and reloads the list. Returns null on success or a Spanish error message */
+    async RenameTrainingLocation(locationId : string, name : string) : Promise<string | null>{
+        try{
+            await firstValueFrom(this.api.RenameTrainingLocation(locationId, name));
+            this._locations.set(await firstValueFrom(this.api.GetTrainingLocations()));
+            return null;
+        }catch(err){
+            if (err instanceof HttpErrorResponse && err.status === 409)
+                return 'Ya tienes una ubicación con ese nombre.';
+            return 'No se ha podido renombrar la ubicación.';
+        }
+    }
+
+    /** Soft deletes a location and removes it from the active list */
+    async DeleteTrainingLocation(locationId : string) : Promise<string | null>{
+        try{
+            await firstValueFrom(this.api.DeleteTrainingLocation(locationId));
+            this._locations.update(list => list.filter(l => l.id !== locationId));
+            return null;
+        }catch{
+            return 'No se ha podido eliminar la ubicación.';
+        }
+    }
+
     /** Loads the last performance of the given exercises and merges it with the ones already loaded */
-    async GetPreviousPerformance(exerciseIds : string[], excludeSessionId : string | null, reset = false, before : string | null = null) : Promise<boolean>{
+    async GetPreviousPerformance(exerciseIds : string[], excludeSessionId : string | null, reset = false, before : string | null = null, locationId : string | null = null) : Promise<boolean>{
         if (reset) this._previousPerformance.set({});
         const missing = exerciseIds.filter((id, i) => exerciseIds.indexOf(id) === i && !this._previousPerformance()[id]);
         if (missing.length === 0) return true;
         try{
-            const previous = await firstValueFrom(this.api.GetPreviousPerformance(missing, excludeSessionId, before));
+            const previous = await firstValueFrom(this.api.GetPreviousPerformance(missing, excludeSessionId, before, locationId));
             this._previousPerformance.update(current => {
                 const next = { ...current };
                 for (const exercise of previous) next[exercise.exerciseId] = exercise;
@@ -259,13 +309,26 @@ export class TrainingStore{
         motivationLevel : number,
         sleepLevel : number,
         domsLevel : number,
-        comments : string | null
+        comments : string | null,
+        locationId : string | null = null
     ) : Promise<boolean>{
         this._error.set(null);
         try{
-            await firstValueFrom(this.api.StartTrainingSession(templateSessionId, motivationLevel, sleepLevel, domsLevel, comments));
+            await firstValueFrom(this.api.StartTrainingSession(templateSessionId, motivationLevel, sleepLevel, domsLevel, comments, locationId));
         }catch{
             this._error.set('No se ha podido iniciar el entrenamiento');
+            return false;
+        }
+        return this.GetSessionWorkout(templateSessionId);
+    }
+
+    /** Changes or clears the location of a session in progress and reloads the workout */
+    async ChangeTrainingSessionLocation(templateSessionId : string, trainingSessionId : string, locationId : string | null) : Promise<boolean>{
+        this._error.set(null);
+        try{
+            await firstValueFrom(this.api.ChangeTrainingSessionLocation(trainingSessionId, locationId));
+        }catch{
+            this._error.set('No se ha podido cambiar la ubicación de la sesión');
             return false;
         }
         return this.GetSessionWorkout(templateSessionId);

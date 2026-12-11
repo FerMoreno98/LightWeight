@@ -10,7 +10,8 @@ public sealed record GetSessionWorkoutQuery(Guid TemplateSessionId, Guid UserId)
 
 /// <param name="CanStart">True when the session belongs to the week in progress and has not been started yet</param>
 /// <param name="Session">The session of the week in progress, null when it has not been started</param>
-public sealed record GetSessionWorkoutResponse(bool CanStart, WorkoutSessionResponse? Session);
+/// <param name="SuggestedLocationId">Active location used in the user's most recent session, to preselect when starting</param>
+public sealed record GetSessionWorkoutResponse(bool CanStart, WorkoutSessionResponse? Session, Guid? SuggestedLocationId = null);
 
 public sealed record WorkoutSessionResponse
 (
@@ -22,7 +23,9 @@ public sealed record WorkoutSessionResponse
     int SleepLevel,
     int DOMSLevel,
     string? Comments,
-    List<WorkoutSetResponse> Sets
+    List<WorkoutSetResponse> Sets,
+    Guid? LocationId = null,
+    string? LocationName = null
 );
 
 /// <param name="TemplateSetId">Planned set it covers, null for an extra set</param>

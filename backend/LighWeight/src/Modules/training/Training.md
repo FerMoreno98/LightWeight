@@ -16,7 +16,8 @@ The analysis of the history (volume, progression, fatigue, performance against w
 | Aggregate | Properties | Child entities | DB Table |
 |-----------|-----------|----------------|----------|
 | `Macrocycle` | `UserId`, `StartedAt`, `FinishedAt?`, `Stage` (enum), `Comments?` | `Mesocycle` → `Microcycle` | `training_Macrocycles` |
-| `TrainingSession` | `MicrocycleId`, `UserId`, `TemplateSessionId?`, `Name`, `StartAt`, `FinishedAt?`, `Duration`, `Comments?`, `MotivationLevel`, `SleepLevel`, `DOMSLevel` (1-10) | `Set` | `training_TrainingSessions` |
+| `TrainingSession` | `MicrocycleId`, `UserId`, `TemplateSessionId?`, `LocationId?`, `Name`, `StartAt`, `FinishedAt?`, `Duration`, `Comments?`, `MotivationLevel`, `SleepLevel`, `DOMSLevel` (1-10) | `Set` | `training_TrainingSessions` |
+| `TrainingLocation` | `UserId`, `Name` (max 100), `IsDeleted`, `DeletedAt?` — user-owned gym/place, soft deletable | None | `training_Locations` |
 | `Program` | `UserId`, `Name`, `Periodization` (enum), `AimMuscleGroups` (jsonb), `ShareToken?`, `CopiedFromProgramId?`, `CopiedFromUserId?` | `TrainingTemplate` → `TemplateSession` → `TemplateSet` | `training_Programs` |
 | `Exercise` | `Name`, `Laterality`, `PrimaryMuscleGroups` + `SecondaryMuscleGroups` (jsonb) — global catalog, seeded from `Seed/catalogo-ejercicios.csv` | None | `training_Exercises` |
 
@@ -68,7 +69,8 @@ Program  (planning side)
 
 | Integration event | Name | Payload | Raised when |
 |---|---|---|---|
-| `TrainingSessionFinishedIntegrationEvent` | `training.session.finished.v1` | Session: `SessionId`, `UserId`, `MacrocycleId`, `MesocycleId`, `MicrocycleId`, `WeekNumber`, `Name`, `StartedAt`, `FinishedAt`, `Motivation`, `Sleep`, `Doms`. Each set (`PerformedSetSnapshot`): `SetId`, `Order`, `ExerciseId`, `ExerciseName`, `Repetitions`, `Weight`, `Rpe`, `IsBodyWeight`, `Technique`, `IsPlanned`, `ExerciseMuscleGroups`, `PlannedMuscleGroups?`, `PlannedMinReps?`, `PlannedMaxReps?` | A session is finished |
+| `TrainingSessionFinishedIntegrationEvent` | `training.session.finished.v1` | Session: `SessionId`, `UserId`, `MacrocycleId`, `MesocycleId`, `MicrocycleId`, `WeekNumber`, `Name`, `StartedAt`, `FinishedAt`, `Motivation`, `Sleep`, `Doms`, `LocationId?`, `LocationName?`. Each set (`PerformedSetSnapshot`): `SetId`, `Order`, `ExerciseId`, `ExerciseName`, `Repetitions`, `Weight`, `Rpe`, `IsBodyWeight`, `Technique`, `IsPlanned`, `ExerciseMuscleGroups`, `PlannedMuscleGroups?`, `PlannedMinReps?`, `PlannedMaxReps?` | A session is finished |
+| `TrainingLocationRenamedIntegrationEvent` | `training.location.renamed.v1` | `LocationId`, `UserId`, `Name`, `OccurredAtUtc` | A training location is renamed |
 
 - **One event per session, with everything inside.** A finished session cannot be edited and a session can only be discarded while in progress, so no "corrected" or "deleted" events are needed.
 - **Facts, not interpretations.** Each set carries what was performed *and* what had been planned for it (muscle groups and repetition range of its planned set, null for an extra set). How to count volume or group by effort is decided by the consumer.

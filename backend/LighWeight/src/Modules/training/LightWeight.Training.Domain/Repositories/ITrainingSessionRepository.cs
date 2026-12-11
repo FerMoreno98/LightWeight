@@ -14,8 +14,11 @@ public interface ITrainingSessionRepository
     Task<TrainingSession?> GetByMicrocycleAndTemplateSessionAsync(Guid MicrocycleId, Guid TemplateSessionId);
     /// <summary>Every finished session of the user, from the oldest. Only used to publish them again when the dashboard rebuilds</summary>
     Task<List<TrainingSession>> GetFinishedOfAUserAsync(Guid UserId);
+    /// <summary>Location of the user's most recent session (null when none or when that session had no location)</summary>
+    Task<Guid?> GetLastLocationIdOfAUserAsync(Guid UserId);
     /// <summary>
-    /// For each exercise, the sets of it performed in the most recent session of the given weeks that contains it
+    /// For each (exercise, location), the sets performed in the most recent session of the given weeks that contains it.
+    /// Returning one entry per location lets the query prefer the current location and fall back to another one
     /// </summary>
     /// <param name="MicrocycleIds">Weeks to search in (e.g. the weeks of the active macrocycle)</param>
     /// <param name="ExerciseIds">Exercises to look for</param>
@@ -31,6 +34,6 @@ public interface ITrainingSessionRepository
 }
 
 /// <summary>Sets of an exercise performed in one session</summary>
-public sealed record ExercisePerformance(Guid ExerciseId, Guid TrainingSessionId, DateTime PerformedAt, IReadOnlyList<PerformedSet> Sets);
+public sealed record ExercisePerformance(Guid ExerciseId, Guid TrainingSessionId, DateTime PerformedAt, IReadOnlyList<PerformedSet> Sets, Guid? LocationId = null);
 
 public sealed record PerformedSet(int Repetitions, decimal Weight, decimal RPE, bool IsBodyWeight);

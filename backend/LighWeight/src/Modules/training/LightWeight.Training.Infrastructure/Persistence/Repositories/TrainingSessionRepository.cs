@@ -55,6 +55,16 @@ public class TrainingSessionRepository : ITrainingSessionRepository
             .ToListAsync();
     }
 
+    public async Task<Guid?> GetLastLocationIdOfAUserAsync(Guid UserId)
+    {
+        return await _dbContext.TrainingSessions
+            .AsNoTracking()
+            .Where(t => t.UserId == UserId)
+            .OrderByDescending(t => t.StartAt)
+            .Select(t => t.LocationId)
+            .FirstOrDefaultAsync();
+    }
+
     public async Task<List<ExercisePerformance>> GetLastSetsOfExercisesAsync
     (
         IReadOnlyCollection<Guid> MicrocycleIds,
@@ -67,7 +77,7 @@ public class TrainingSessionRepository : ITrainingSessionRepository
         List<Guid> microcycleIds = MicrocycleIds.ToList();
         List<Guid> exerciseIds = ExerciseIds.Distinct().ToList();
 
-        // Only the sets of the requested exercises are read; picking the latest session per exercise is done in memory
+        // Only the sets of the requested exercises are read; picking the latest session per (exercise, location) is done in memory
         var rows = await _dbContext.TrainingSessions
             .Where(t => microcycleIds.Contains(t.MicrocycleId) && t.Id != ExcludeSessionId && (Before == null || t.StartAt < Before))
             .SelectMany(t => t.Sets
@@ -76,6 +86,7 @@ public class TrainingSessionRepository : ITrainingSessionRepository
                 {
                     s.ExerciseId,
                     SessionId = t.Id,
+                    t.LocationId,
                     t.StartAt,
                     SetId = s.Id,
                     s.Repetitions,
@@ -86,21 +97,22 @@ public class TrainingSessionRepository : ITrainingSessionRepository
             .ToListAsync();
 
         return rows
-            .GroupBy(r => r.ExerciseId)
-            .Select(exercise =>
+            .GroupBy(r => new { r.ExerciseId, r.LocationId })
+            .Select(group =>
             {
-                var lastSession = exercise
+                var lastSession = group
                     .GroupBy(r => new { r.SessionId, r.StartAt })
                     .MaxBy(s => s.Key.StartAt)!;
                 return new ExercisePerformance
                 (
-                    exercise.Key,
+                    group.Key.ExerciseId,
                     lastSession.Key.SessionId,
                     lastSession.Key.StartAt,
                     lastSession
                         .OrderBy(r => r.SetId)
                         .Select(r => new PerformedSet(r.Repetitions, r.Weight, r.RPE, r.IsBodyWeight))
-                        .ToList()
+                        .ToList(),
+                    group.Key.LocationId
                 );
             })
             .ToList();

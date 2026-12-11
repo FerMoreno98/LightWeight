@@ -6,5 +6,6 @@ public sealed record CreateTrainingSessionRequest
     int MotivationLevel,
     int SleepLevel,
     int DOMSLevel,
-    string? Comments
+    string? Comments,
+    Guid? LocationId = null
 );

@@ -16,12 +16,14 @@ internal static class TrainingIntegrationEventMapper
     /// <param name="macrocycle">The macrocycle that contains the week of the session</param>
     /// <param name="exercises">The exercises performed in the session, by id</param>
     /// <param name="plannedSets">The planned sets the session covered (deleted ones included), by id</param>
+    /// <param name="locations">Locations referenced by the session (deleted ones included), by id</param>
     public static TrainingSessionFinishedIntegrationEvent SessionFinished
     (
         TrainingSession session,
         Macrocycle macrocycle,
         IReadOnlyDictionary<Guid, Exercise> exercises,
         IReadOnlyDictionary<Guid, PlannedSetData> plannedSets,
+        IReadOnlyDictionary<Guid, TrainingLocation> locations,
         DateTime occurredAtUtc
     )
     {
@@ -33,6 +35,10 @@ internal static class TrainingIntegrationEventMapper
         List<PerformedSetSnapshot> sets = session.Sets
             .Select((set, index) => SetSnapshot(set, index + 1, exercises, plannedSets))
             .ToList();
+
+        string? locationName = session.LocationId is Guid locationId && locations.TryGetValue(locationId, out var loc)
+            ? loc.Name
+            : null;
 
         return new TrainingSessionFinishedIntegrationEvent
         (
@@ -49,7 +55,9 @@ internal static class TrainingIntegrationEventMapper
             session.SleepLevel,
             session.DOMSLevel,
             sets,
-            occurredAtUtc
+            occurredAtUtc,
+            session.LocationId,
+            locationName
         );
     }
 

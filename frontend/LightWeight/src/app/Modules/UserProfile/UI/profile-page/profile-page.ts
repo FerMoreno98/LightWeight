@@ -5,12 +5,13 @@ import { ProfileData } from '../../data/user-profile-api.service';
 import { UserProfileStore } from '../../state/user-profile.store';
 import { ProfileForm } from '../profile-form/profile-form';
 import { FatSecretCard } from '../../../DeviceIntegration/UI/fatsecret-card/fatsecret-card';
+import { TrainingLocationsCard } from '../../../Training/UI/locations/training-locations-card/training-locations-card';
 
 /** Edit the profile and log out. The guard has already loaded it, unless it could not be checked */
 @Component({
     selector: 'app-profile-page',
     standalone: true,
-    imports: [ProfileForm, FatSecretCard],
+    imports: [ProfileForm, TrainingLocationsCard, FatSecretCard],
     templateUrl: './profile-page.html',
 })
 export class ProfilePage implements OnInit {

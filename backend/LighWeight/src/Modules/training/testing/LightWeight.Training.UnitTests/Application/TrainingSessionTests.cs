@@ -1,3 +1,4 @@
+using LightWeight.Training.Application.Commands.TrainingSessions.ChangeTrainingSessionLocation;
 using LightWeight.Training.Application.Commands.TrainingSessions.CreateTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.DiscardTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.FinishTrainingSession;
@@ -36,6 +37,7 @@ public class TrainingSessionTests
         public IMacrocycleRepository Macrocycles { get; } = Substitute.For<IMacrocycleRepository>();
         public IProgramRepository Programs { get; } = Substitute.For<IProgramRepository>();
         public IExerciseRepository Exercises { get; } = Substitute.For<IExerciseRepository>();
+        public ITrainingLocationRepository Locations { get; } = Substitute.For<ITrainingLocationRepository>();
         public ITrainingSessionRepository Sessions { get; } = Substitute.For<ITrainingSessionRepository>();
         public ITrainingUnitOfWork UOW { get; } = Substitute.For<ITrainingUnitOfWork>();
 
@@ -62,23 +64,26 @@ public class TrainingSessionTests
             Macrocycles.GetByMicrocycleIdAsync(Week.Id).Returns(Macrocycle);
             Programs.GetByIdAsync(Program.Id).Returns(Program);
             Sessions.GetByMicrocycleIdAsync(Week.Id).Returns(_ => StartedSessions.ToList());
+            Locations.GetByIdsIncludingDeletedAsync(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new List<TrainingLocation>());
         }
 
         /// <summary>Sessions returned by GetByMicrocycleIdAsync for the week</summary>
         public List<TrainingSession> StartedSessions { get; } = new();
 
-        public TrainingSession StartSession()
+        public TrainingSession StartSession(Guid? locationId = null)
         {
-            TrainingSession session = TrainingSession.Create(Week.Id, UserId, "Push", DateTime.UtcNow, null, 8, 8, 2, TemplateSession.Id);
+            TrainingSession session = TrainingSession.Create(Week.Id, UserId, "Push", DateTime.UtcNow, null, 8, 8, 2, TemplateSession.Id, locationId);
             Sessions.GetByIdAsync(session.Id).Returns(session);
             Sessions.GetByMicrocycleAndTemplateSessionAsync(Week.Id, TemplateSession.Id).Returns(session);
             StartedSessions.Add(session);
             return session;
         }
 
-        public CreateTrainingSessionCommandHandler CreateHandler() => new(Sessions, Macrocycles, Programs, UOW);
+        public CreateTrainingSessionCommandHandler CreateHandler() => new(Sessions, Macrocycles, Programs, Locations, UOW);
+        public ChangeTrainingSessionLocationCommandHandler ChangeLocationHandler() => new(Sessions, Locations, UOW);
         public RegisterSetCommandHandler RegisterHandler() => new(Sessions, Programs, Exercises, UOW);
-        public GetSessionWorkoutQueryHandler WorkoutHandler() => new(Sessions, Macrocycles, Programs, Exercises);
+        public GetSessionWorkoutQueryHandler WorkoutHandler() => new(Sessions, Macrocycles, Programs, Exercises, Locations);
+        public GetPreviousPerformanceQueryHandler PreviousHandler() => new(Sessions, Macrocycles, Locations);
         public FinishTrainingSessionCommandHandler FinishHandler() => new(Sessions, Macrocycles, Programs, UOW);
         public DiscardTrainingSessionCommandHandler DiscardHandler() => new(Sessions, UOW);
     }
@@ -521,7 +526,7 @@ public class TrainingSessionTests
             {
                 new(scenario.Bench.Id, Guid.CreateVersion7(), performedAt, new List<PerformedSet> { new(8, 80m, 8m, false), new(7, 80m, 8.5m, false) })
             });
-        var handler = new GetPreviousPerformanceQueryHandler(scenario.Sessions, scenario.Macrocycles);
+        var handler = scenario.PreviousHandler();
         // Act
         var result = await handler.HandleAsync(new GetPreviousPerformanceQuery(new[] { scenario.Bench.Id }, excluded, scenario.UserId), default);
         // Assert
@@ -529,6 +534,7 @@ public class TrainingSessionTests
         Assert.Equal(scenario.Bench.Id, previous.ExerciseId);
         Assert.Equal(performedAt, previous.PerformedAt);
         Assert.Equal(new[] { 8, 7 }, previous.Sets.Select(s => s.Repetitions));
+        Assert.False(previous.IsFromOtherLocation);
         await scenario.Sessions.Received(1).GetLastSetsOfExercisesAsync
         (
             Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == scenario.Week.Id),
@@ -546,7 +552,7 @@ public class TrainingSessionTests
         var before = DateTime.UtcNow.AddDays(-14);
         scenario.Sessions.GetLastSetsOfExercisesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>())
             .Returns(new List<ExercisePerformance>());
-        var handler = new GetPreviousPerformanceQueryHandler(scenario.Sessions, scenario.Macrocycles);
+        var handler = scenario.PreviousHandler();
         // Act
         await handler.HandleAsync(new GetPreviousPerformanceQuery(new[] { scenario.Bench.Id }, null, scenario.UserId, before), default);
         // Assert
@@ -565,11 +571,178 @@ public class TrainingSessionTests
         // Arrange
         var scenario = new Scenario();
         scenario.Macrocycles.GetActiveOfAUserAsync(scenario.UserId).Returns((Macrocycle?)null);
-        var handler = new GetPreviousPerformanceQueryHandler(scenario.Sessions, scenario.Macrocycles);
+        var handler = scenario.PreviousHandler();
         // Act
         var result = await handler.HandleAsync(new GetPreviousPerformanceQuery(new[] { scenario.Bench.Id }, null, scenario.UserId), default);
         // Assert
         Assert.Empty(result);
         await scenario.Sessions.DidNotReceive().GetLastSetsOfExercisesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>());
+    }
+
+    [Fact]
+    public async Task GetPreviousPerformance_WithRequestedLocation_PrefersSameLocationOverMoreRecentOtherLocation()
+    {
+        // Arrange
+        var scenario = new Scenario();
+        var soria = TrainingLocation.Create(scenario.UserId, "Soria");
+        var madrid = TrainingLocation.Create(scenario.UserId, "Madrid");
+        var twoWeeksAgo = DateTime.UtcNow.AddDays(-14);
+        var yesterday = DateTime.UtcNow.AddDays(-1);
+        scenario.Sessions.GetLastSetsOfExercisesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>())
+            .Returns(new List<ExercisePerformance>
+            {
+                new(scenario.Bench.Id, Guid.CreateVersion7(), twoWeeksAgo, new List<PerformedSet> { new(8, 80m, 8m, false) }, soria.Id),
+                new(scenario.Bench.Id, Guid.CreateVersion7(), yesterday, new List<PerformedSet> { new(8, 65m, 8m, false) }, madrid.Id)
+            });
+        scenario.Locations.GetByIdsIncludingDeletedAsync(Arg.Any<IReadOnlyCollection<Guid>>())
+            .Returns(new List<TrainingLocation> { soria });
+        // Act
+        var result = await scenario.PreviousHandler().HandleAsync(
+            new GetPreviousPerformanceQuery(new[] { scenario.Bench.Id }, null, scenario.UserId, null, soria.Id));
+        // Assert
+        var previous = Assert.Single(result);
+        Assert.Equal(soria.Id, previous.LocationId);
+        Assert.Equal("Soria", previous.LocationName);
+        Assert.False(previous.IsFromOtherLocation);
+        Assert.Equal(80m, Assert.Single(previous.Sets).Weight);
+    }
+
+    [Fact]
+    public async Task GetPreviousPerformance_WithoutHistoryAtRequestedLocation_FallsBackToMostRecentOtherLocation()
+    {
+        // Arrange
+        var scenario = new Scenario();
+        var soria = TrainingLocation.Create(scenario.UserId, "Soria");
+        var madrid = TrainingLocation.Create(scenario.UserId, "Madrid");
+        var lastWeek = DateTime.UtcNow.AddDays(-7);
+        scenario.Sessions.GetLastSetsOfExercisesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>())
+            .Returns(new List<ExercisePerformance>
+            {
+                new(scenario.Bench.Id, Guid.CreateVersion7(), lastWeek, new List<PerformedSet> { new(8, 80m, 8m, false) }, soria.Id)
+            });
+        scenario.Locations.GetByIdsIncludingDeletedAsync(Arg.Any<IReadOnlyCollection<Guid>>())
+            .Returns(new List<TrainingLocation> { soria });
+        // Act
+        var result = await scenario.PreviousHandler().HandleAsync(
+            new GetPreviousPerformanceQuery(new[] { scenario.Bench.Id }, null, scenario.UserId, null, madrid.Id));
+        // Assert
+        var previous = Assert.Single(result);
+        Assert.Equal(soria.Id, previous.LocationId);
+        Assert.Equal("Soria", previous.LocationName);
+        Assert.True(previous.IsFromOtherLocation);
+        Assert.Equal(80m, Assert.Single(previous.Sets).Weight);
+    }
+
+    // ---------------------------------------------------------------- Locations in sessions
+
+    [Fact]
+    public async Task CreateTrainingSession_WithValidLocation_StoresLocationId()
+    {
+        var scenario = new Scenario();
+        var location = TrainingLocation.Create(scenario.UserId, "Soria");
+        scenario.Locations.GetByIdAsync(location.Id).Returns(location);
+
+        await scenario.CreateHandler().HandleAsync(
+            new CreateTrainingSessionCommand(scenario.UserId, scenario.TemplateSession.Id, 8, 7, 3, null, location.Id));
+
+        await scenario.Sessions.Received(1).AddAsync(
+            Arg.Is<TrainingSession>(s => s.LocationId == location.Id),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateTrainingSession_WithMissingLocation_ThrowsNotFound()
+    {
+        var scenario = new Scenario();
+
+        await Assert.ThrowsAsync<TrainingLocationNotFoundApplicationException>(() =>
+            scenario.CreateHandler().HandleAsync(
+                new CreateTrainingSessionCommand(scenario.UserId, scenario.TemplateSession.Id, 8, 7, 3, null, Guid.CreateVersion7())));
+    }
+
+    [Fact]
+    public async Task CreateTrainingSession_WithAnotherUsersLocation_ThrowsUnauthorized()
+    {
+        var scenario = new Scenario();
+        var otherLocation = TrainingLocation.Create(Guid.CreateVersion7(), "Soria");
+        scenario.Locations.GetByIdAsync(otherLocation.Id).Returns(otherLocation);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            scenario.CreateHandler().HandleAsync(
+                new CreateTrainingSessionCommand(scenario.UserId, scenario.TemplateSession.Id, 8, 7, 3, null, otherLocation.Id)));
+    }
+
+    [Fact]
+    public async Task ChangeTrainingSessionLocation_WhileInProgress_UpdatesLocationAndSaves()
+    {
+        var scenario = new Scenario();
+        var session = scenario.StartSession();
+        var madrid = TrainingLocation.Create(scenario.UserId, "Madrid");
+        scenario.Locations.GetByIdAsync(madrid.Id).Returns(madrid);
+
+        await scenario.ChangeLocationHandler().HandleAsync(
+            new ChangeTrainingSessionLocationCommand(session.Id, scenario.UserId, madrid.Id));
+
+        Assert.Equal(madrid.Id, session.LocationId);
+        await scenario.UOW.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangeTrainingSessionLocation_ToNull_ClearsLocation()
+    {
+        var scenario = new Scenario();
+        var soria = TrainingLocation.Create(scenario.UserId, "Soria");
+        var session = scenario.StartSession(soria.Id);
+
+        await scenario.ChangeLocationHandler().HandleAsync(
+            new ChangeTrainingSessionLocationCommand(session.Id, scenario.UserId, null));
+
+        Assert.Null(session.LocationId);
+        await scenario.UOW.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangeTrainingSessionLocation_OnFinishedSession_ThrowsConflict()
+    {
+        var scenario = new Scenario();
+        var session = scenario.StartSession();
+        session.Finish(DateTime.UtcNow);
+
+        await Assert.ThrowsAsync<TrainingSessionFinishedDomainException>(() =>
+            scenario.ChangeLocationHandler().HandleAsync(
+                new ChangeTrainingSessionLocationCommand(session.Id, scenario.UserId, null)));
+    }
+
+    [Fact]
+    public async Task GetSessionWorkout_WhenCanStart_SuggestsLastUsedActiveLocation()
+    {
+        var scenario = new Scenario();
+        var soria = TrainingLocation.Create(scenario.UserId, "Soria");
+        scenario.Sessions.GetLastLocationIdOfAUserAsync(scenario.UserId).Returns(soria.Id);
+        scenario.Locations.GetByIdAsync(soria.Id).Returns(soria);
+
+        var result = await scenario.WorkoutHandler().HandleAsync(
+            new GetSessionWorkoutQuery(scenario.TemplateSession.Id, scenario.UserId));
+
+        Assert.True(result.CanStart);
+        Assert.Equal(soria.Id, result.SuggestedLocationId);
+    }
+
+    [Fact]
+    public async Task GetSessionWorkout_WithStartedSession_ReturnsLocationNameEvenIfDeleted()
+    {
+        var scenario = new Scenario();
+        var soria = TrainingLocation.Create(scenario.UserId, "Soria");
+        soria.Delete(DateTime.UtcNow);
+        scenario.StartSession(soria.Id);
+        scenario.Locations.GetByIdsIncludingDeletedAsync(Arg.Any<IReadOnlyCollection<Guid>>())
+            .Returns(new List<TrainingLocation> { soria });
+
+        var result = await scenario.WorkoutHandler().HandleAsync(
+            new GetSessionWorkoutQuery(scenario.TemplateSession.Id, scenario.UserId));
+
+        Assert.NotNull(result.Session);
+        Assert.Equal(soria.Id, result.Session.LocationId);
+        Assert.Equal("Soria", result.Session.LocationName);
     }
 }

@@ -239,6 +239,10 @@ export interface PerformedSet{
     /** Superset it was performed in (planned or improvised), null when it was performed alone */
     superSetGroupId : string | null
 }
+export interface TrainingLocation{
+    id : string,
+    name : string
+}
 export interface WorkoutSession{
     id : string,
     startAt : string,
@@ -250,19 +254,27 @@ export interface WorkoutSession{
     sleepLevel : number,
     domsLevel : number,
     comments : string | null,
-    sets : PerformedSet[]
+    sets : PerformedSet[],
+    locationId? : string | null,
+    locationName? : string | null
 }
 /** What has been done this week for a session of a template */
 export interface SessionWorkout{
     /** True when the session belongs to the week in progress and has not been started */
     canStart : boolean,
-    session : WorkoutSession | null
+    session : WorkoutSession | null,
+    /** Active location of the user's most recent session, to preselect when starting */
+    suggestedLocationId? : string | null
 }
 /** Last time an exercise was performed in the active macrocycle */
 export interface PreviousExercise{
     exerciseId : string,
     performedAt : string,
-    sets : { repetitions : number, weight : number, rpe : number, isBodyWeight : boolean }[]
+    sets : { repetitions : number, weight : number, rpe : number, isBodyWeight : boolean }[],
+    locationId? : string | null,
+    locationName? : string | null,
+    /** True when a specific location was requested and we fell back to a different location */
+    isFromOtherLocation? : boolean
 }
 export interface SetValues{
     exerciseId : string,
@@ -367,15 +379,28 @@ export class TrainingApiService {
     FinishMicrocycle(microcycleId : string) : Observable<void>{
         return this.http.post<void>(`${this.baseUrl}/microcycle/${microcycleId}/finish`, {});
     }
+    GetTrainingLocations() : Observable<TrainingLocation[]>{
+        return this.http.get<TrainingLocation[]>(`${this.baseUrl}/locations`);
+    }
+    CreateTrainingLocation(name : string) : Observable<{id: string}>{
+        return this.http.post<{id: string}>(`${this.baseUrl}/locations`, { name });
+    }
+    RenameTrainingLocation(locationId : string, name : string) : Observable<void>{
+        return this.http.patch<void>(`${this.baseUrl}/locations/${locationId}/name`, { name });
+    }
+    DeleteTrainingLocation(locationId : string) : Observable<void>{
+        return this.http.delete<void>(`${this.baseUrl}/locations/${locationId}`);
+    }
     GetSessionWorkout(templateSessionId : string) : Observable<SessionWorkout>{
         return this.http.get<SessionWorkout>(`${this.baseUrl}/training-session/workout/${templateSessionId}`);
     }
     /** before: only sessions started before this moment (ISO), so an old session is compared with the one before it */
-    GetPreviousPerformance(exerciseIds : string[], excludeSessionId : string | null, before : string | null = null) : Observable<PreviousExercise[]>{
+    GetPreviousPerformance(exerciseIds : string[], excludeSessionId : string | null, before : string | null = null, locationId : string | null = null) : Observable<PreviousExercise[]>{
         let params = new HttpParams();
         for (const id of exerciseIds) params = params.append('exerciseIds', id);
         if (excludeSessionId) params = params.set('excludeSessionId', excludeSessionId);
         if (before) params = params.set('before', before);
+        if (locationId) params = params.set('locationId', locationId);
         return this.http.get<PreviousExercise[]>(`${this.baseUrl}/training-session/previous`, { params });
     }
     StartTrainingSession
@@ -384,15 +409,20 @@ export class TrainingApiService {
         motivationLevel : number,
         sleepLevel : number,
         domsLevel : number,
-        comments : string | null
+        comments : string | null,
+        locationId : string | null = null
     ) : Observable<{id: string}>{
         return this.http.post<{id: string}>(`${this.baseUrl}/training-session`, {
             templateSessionId,
             motivationLevel,
             sleepLevel,
             domsLevel,
-            comments
+            comments,
+            locationId
         });
+    }
+    ChangeTrainingSessionLocation(trainingSessionId : string, locationId : string | null) : Observable<void>{
+        return this.http.patch<void>(`${this.baseUrl}/training-session/${trainingSessionId}/location`, { locationId });
     }
     RegisterSet(trainingSessionId : string, templateSetId : string | null, superSetGroupId : string | null, values : SetValues) : Observable<{id: string}>{
         return this.http.post<{id: string}>(`${this.baseUrl}/training-session/${trainingSessionId}/sets`, { ...values, templateSetId, superSetGroupId });

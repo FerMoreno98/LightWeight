@@ -1,0 +1,93 @@
+<section class="card mt-6 p-6" aria-labelledby="locations-title">
+  <div class="mb-2 flex items-center justify-between gap-3">
+    <h2 id="locations-title" class="font-display text-2xl leading-none font-bold text-fg uppercase">Ubicaciones</h2>
+    <span class="badge badge-neutral">Opcional</span>
+  </div>
+  <p class="text-sm text-muted">
+    Si entrenas en varios gimnasios, añádelos aquí para elegirlo al empezar cada sesión y no mezclar marcas entre máquinas distintas.
+  </p>
+
+  @if (loading()) {
+    <div class="mt-4 space-y-2" aria-hidden="true">
+      <div class="skeleton h-11"></div>
+    </div>
+  } @else {
+    @if (locations().length > 0) {
+      <ul class="mt-4 divide-y divide-line">
+        @for (location of locations(); track location.id) {
+          <li class="py-2.5 first:pt-0">
+            @if (editingId() === location.id) {
+              <form (ngSubmit)="saveEdit(location)" class="flex items-center gap-2">
+                <input
+                  type="text"
+                  [(ngModel)]="editingName"
+                  [name]="'edit-' + location.id"
+                  maxlength="100"
+                  required
+                  aria-label="Nuevo nombre de la ubicación"
+                  class="input min-w-0 flex-1"
+                />
+                <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy() || !editingName.trim()">Guardar</button>
+                <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="cancelEdit()">Cancelar</button>
+              </form>
+            } @else {
+              <div class="flex items-center justify-between gap-2">
+                <span class="min-w-0 flex-1 truncate text-sm font-medium text-fg">{{ location.name }}</span>
+                <div class="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    [disabled]="busy()"
+                    (click)="startEdit(location)"
+                  >
+                    Renombrar
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-icon text-subtle hover:bg-danger/10 hover:text-danger"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'Eliminar ' + location.name"
+                    (click)="askDelete(location)"
+                  >
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
+
+    <form (ngSubmit)="add()" class="mt-4 flex gap-2">
+      <input
+        type="text"
+        [(ngModel)]="newName"
+        name="newLocationName"
+        maxlength="100"
+        placeholder="Ej. Soria, Madrid..."
+        aria-label="Nombre de la nueva ubicación"
+        class="input min-w-0 flex-1"
+      />
+      <button type="submit" class="btn btn-secondary btn-sm shrink-0" [disabled]="busy() || !newName.trim()">
+        Añadir
+      </button>
+    </form>
+  }
+
+  @if (error()) {
+    <p class="alert-error mt-4" role="alert">{{ error() }}</p>
+  }
+</section>
+
+<app-confirm-dialog
+  [open]="deleting() !== null"
+  [title]="'¿Eliminar ' + (deleting()?.name ?? '') + '?'"
+  message="Dejará de aparecer al iniciar nuevas sesiones, pero tus entrenamientos antiguos y gráficas conservarán su nombre."
+  [confirmLabel]="busy() ? 'Eliminando...' : 'Eliminar'"
+  [busy]="busy()"
+  (confirmed)="confirmDelete()"
+  (cancelled)="deleting.set(null)"
+/>

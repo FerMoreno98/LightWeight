@@ -37,6 +37,7 @@ public class TrainingEventsTests
         public IMacrocycleRepository Macrocycles { get; } = Substitute.For<IMacrocycleRepository>();
         public IExerciseRepository Exercises { get; } = Substitute.For<IExerciseRepository>();
         public IProgramRepository Programs { get; } = Substitute.For<IProgramRepository>();
+        public ITrainingLocationRepository Locations { get; } = Substitute.For<ITrainingLocationRepository>();
         public IEventPublisher Publisher { get; } = Substitute.For<IEventPublisher>();
         public IClock Clock { get; } = Substitute.For<IClock>();
 
@@ -58,10 +59,12 @@ public class TrainingEventsTests
             // The planned set was deleted from the template afterwards: only this method still returns it
             Programs.GetPlannedSetsIncludingDeletedAsync(Arg.Any<IReadOnlyCollection<Guid>>())
                 .Returns(new List<PlannedSetData> { new(PlannedSetId, 6, 8, new List<MuscleGroups> { MuscleGroups.Chest }) });
+            Locations.GetByIdsIncludingDeletedAsync(Arg.Any<IReadOnlyCollection<Guid>>())
+                .Returns(new List<TrainingLocation>());
             Clock.UtcNow.Returns(Now.AddDays(1));
         }
 
-        public TrainingSessionEventFactory Factory() => new(Exercises, Programs);
+        public TrainingSessionEventFactory Factory() => new(Exercises, Programs, Locations);
         public TrainingSessionDomainEventsHandler DomainHandler() => new(Sessions, Macrocycles, Factory(), Publisher);
         public RebuildRequestedIntegrationEventHandler RebuildHandler() => new(Sessions, Macrocycles, Factory(), Publisher, Clock);
 
@@ -206,5 +209,50 @@ public class TrainingEventsTests
         await scenario.Sessions.Received(1).GetFinishedOfAUserAsync(scenario.UserId);
         await scenario.Sessions.DidNotReceive().GetFinishedOfAUserAsync(otherUser);
         Assert.Empty(scenario.Publisher.ReceivedCalls());
+    }
+
+    // ---------------------------------------------------------------- Locations
+
+    [Fact]
+    public async Task SessionFinished_WithLocation_IncludesLocationIdAndNameEvenIfDeleted()
+    {
+        // Arrange
+        var scenario = new Scenario();
+        var location = TrainingLocation.Create(scenario.UserId, "Soria");
+        location.Delete(Now.AddDays(-1));
+        var session = TrainingSession.Create(scenario.Week.Id, scenario.UserId, "Push A", Now.AddHours(-1), null, 8, 7, 3, null, location.Id);
+        session.Finish(Now);
+        scenario.Sessions.GetByIdAsync(session.Id).Returns(session);
+        scenario.Locations.GetByIdsIncludingDeletedAsync(Arg.Any<IReadOnlyCollection<Guid>>())
+            .Returns(new List<TrainingLocation> { location });
+        var domainEvent = (TrainingSessionFinishedDomainEvent)session.DomainEvents.Single();
+        // Act
+        await scenario.DomainHandler().HandleAsync(domainEvent);
+        // Assert
+        var published = Assert.Single(scenario.Published());
+        Assert.Equal(location.Id, published.LocationId);
+        Assert.Equal("Soria", published.LocationName);
+    }
+
+    [Fact]
+    public async Task LocationRenamed_PublishesIntegrationEvent()
+    {
+        // Arrange
+        var publisher = Substitute.For<IEventPublisher>();
+        var handler = new TrainingLocationDomainEventsHandler(publisher);
+        var location = TrainingLocation.Create(Guid.CreateVersion7(), "Soria");
+        location.Rename("Soria Centro");
+        var domainEvent = (TrainingLocationRenamedDomainEvent)location.DomainEvents.Single();
+        // Act
+        await handler.HandleAsync(domainEvent);
+        // Assert
+        await publisher.Received(1).PublishAsync(
+            Arg.Is<TrainingLocationRenamedIntegrationEvent>(e =>
+                e.EventName == EventNames.Training.LocationRenamed &&
+                e.LocationId == location.Id &&
+                e.UserId == location.UserId &&
+                e.Name == "Soria Centro" &&
+                e.OccurredAtUtc == domainEvent.OccurredAtUtc),
+            Arg.Any<CancellationToken>());
     }
 }

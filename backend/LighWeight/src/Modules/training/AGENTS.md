@@ -28,17 +28,27 @@ This module handles strength and bodybuilding training planning and logging. It 
 - **DB table**: `training_Microcycles` (FK → Mesocycle cascade, FK → TrainingTemplate restrict, unique `(MesocycleId, WeekNumber)`)
 
 ### `TrainingSession` (AggregateRoot)
-- **Properties**: `MicrocycleId`, `UserId`, `TemplateSessionId?`, `Name`, `StartAt`, `FinishedAt?` (null while in progress), `Duration`, `Comments?`, `MotivationLevel`, `SleepLevel`, `DOMSLevel` (1-10)
+- **Properties**: `MicrocycleId`, `UserId`, `TemplateSessionId?`, `LocationId?`, `Name`, `StartAt`, `FinishedAt?` (null while in progress), `Duration`, `Comments?`, `MotivationLevel`, `SleepLevel`, `DOMSLevel` (1-10)
 - **Child entities**: `Set` (only created and changed through the session)
 - **Invariants**:
   - Only the week in progress can be trained, with a session of the week's template (checked by `CreateTrainingSession`)
   - A session of the template is trained at most once per week (handler + partial unique index `Ux_TrainingSession_TemplateSessionPerWeek`)
   - A finished session is read only; `Finish(now)` stores `FinishedAt` and `Duration = now - StartAt`
   - A planned set (`TemplateSetId`) is covered at most once per session; corrections go through `UpdateSet`
-- **Behaviour methods**: `RegisterSet`, `UpdateSet`, `RemoveSet`, `Finish`
+- **Behaviour methods**: `RegisterSet`, `UpdateSet`, `RemoveSet`, `ChangeLocation`, `Finish`
 - **Domain events it emits**: `TrainingSessionFinishedDomainEvent` (in `Finish`), translated into `training.session.finished.v1`
-- **Repository**: `ITrainingSessionRepository`, including `GetLastSetsOfExercisesAsync` (last performance of each exercise in a set of weeks, used for "Anterior")
-- **DB table**: `training_TrainingSessions` (FK → Microcycle cascade, FK → TemplateSession restrict)
+- **Repository**: `ITrainingSessionRepository`, including `GetLastSetsOfExercisesAsync` (last performance of each exercise per location in a set of weeks, used for "Anterior" with location preference + fallback) and `GetLastLocationIdOfAUserAsync`
+- **DB table**: `training_TrainingSessions` (FK → Microcycle cascade, FK → TemplateSession restrict, FK → Location restrict)
+
+### `TrainingLocation` (AggregateRoot)
+- **Properties**: `UserId`, `Name` (max 100, unique case-insensitively among active locations of the user), `IsDeleted`, `DeletedAt?`
+- **Invariants**:
+  - Belongs to a single user (`UserId` not empty), `Name` not empty (trimmed)
+  - Soft deleted: deleted locations cannot be renamed (`TrainingLocationDeletedDomainException`) and are hidden by EF Core global query filter (`IgnoreQueryFilters()` when reading history/events)
+- **Behaviour methods**: `Rename(string name)`, `Delete(DateTime now)`
+- **Domain events it emits**: `TrainingLocationRenamedDomainEvent` (in `Rename`, only when the name changes), translated into `training.location.renamed.v1`
+- **Repository**: `ITrainingLocationRepository`
+- **DB table**: `training_Locations` (partial unique index `Ux_TrainingLocation_ActiveNamePerUser` on `(UserId, lower(Name))` where `IsDeleted = false`)
 
 ### `Set` (Entity, child of `TrainingSession`)
 - **Properties**: `ExerciseId` (the exercise actually performed), `TemplateSetId?`, `Repetitions`, `Weight`, `RPE` (1-10), `IsBodyWeight`, `AdvanceTrainingTechniques`, `SuperSetGroupId?`
@@ -130,7 +140,8 @@ This module handles strength and bodybuilding training planning and logging. It 
 | `training_Macrocycles` | `Id` (guid PK), `UserId`, `StartedAt`, `FinishedAt?`, `Stage` (varchar 20), `Comments?` | — |
 | `training_Mesocycles` | `Id` (guid PK), `MacrocycleId`, `UserId`, `ProgramId`, `MotivationLevel`, `Injuries?`, `Comments?`, `StartedAt`, `FinishedAt?` | `MacrocycleId` → Macrocycles (cascade), `ProgramId` → Programs |
 | `training_Microcycles` | `Id` (guid PK), `MesocycleId`, `UserId`, `TrainingTemplateId`, `WeekNumber`, `StartedAt`, `FinishedAt?` | `MesocycleId` → Mesocycles (cascade), `TrainingTemplateId` → TrainingTemplates |
-| `training_TrainingSessions` | `Id` (guid PK), `MicrocycleId`, `UserId`, `TemplateSessionId?`, `Name` (200), `StartAt`, `FinishedAt?`, `Duration` (interval), `Comments?`, `MotivationLevel`, `SleepLevel`, `DOMSLevel` | `MicrocycleId` → Microcycles (cascade), `TemplateSessionId` → TemplateSessions |
+| `training_TrainingSessions` | `Id` (guid PK), `MicrocycleId`, `UserId`, `TemplateSessionId?`, `LocationId?`, `Name` (200), `StartAt`, `FinishedAt?`, `Duration` (interval), `Comments?`, `MotivationLevel`, `SleepLevel`, `DOMSLevel` | `MicrocycleId` → Microcycles (cascade), `TemplateSessionId` → TemplateSessions, `LocationId` → Locations |
+| `training_Locations` | `Id` (guid PK), `UserId`, `Name` (100), `IsDeleted` (bool, default false), `DeletedAt?` | — |
 | `training_Sets` | `Id` (guid PK), `TrainingSessionId`, `ExerciseId`, `TemplateSetId?`, `Repetitions`, `IsBodyWeight`, `Weight` (decimal 8,2), `RPE` (decimal 3,1), `SuperSetGroupId?`, `AdvanceTrainingTechniques_IsDropSet/IsCluster/IsMyoRep` | `TrainingSessionId` → TrainingSessions (cascade), `ExerciseId` → Exercises, `TemplateSetId` → TemplateSets |
 | `training_Programs` | `Id` (guid PK), `UserId`, `Name` (200), `Periodization` (varchar 20), `AimMuscleGroups` (jsonb), `ShareToken?` (varchar 12, partial unique index `Ux_Program_ShareToken`), `CopiedFromProgramId?`, `CopiedFromUserId?` | — |
 | `training_UserNames` | `UserId` (guid PK), `Name` (200) — projection of userprofile | — |

@@ -12,6 +12,7 @@ public sealed class CreateTrainingSessionCommandHandler : ICommandHandler<Create
     private readonly ITrainingSessionRepository _trainingSessionRepository;
     private readonly IMacrocycleRepository _macrocycleRepository;
     private readonly IProgramRepository _programRepository;
+    private readonly ITrainingLocationRepository _locationRepository;
     private readonly ITrainingUnitOfWork _UOW;
 
     public CreateTrainingSessionCommandHandler
@@ -19,12 +20,14 @@ public sealed class CreateTrainingSessionCommandHandler : ICommandHandler<Create
         ITrainingSessionRepository trainingSessionRepository,
         IMacrocycleRepository macrocycleRepository,
         IProgramRepository programRepository,
+        ITrainingLocationRepository locationRepository,
         ITrainingUnitOfWork uOW
     )
     {
         _trainingSessionRepository = trainingSessionRepository;
         _macrocycleRepository = macrocycleRepository;
         _programRepository = programRepository;
+        _locationRepository = locationRepository;
         _UOW = uOW;
     }
 
@@ -52,6 +55,14 @@ public sealed class CreateTrainingSessionCommandHandler : ICommandHandler<Create
             throw new TrainingSessionAlreadyExistsApplicationException();
         }
 
+        if (command.LocationId is Guid locationId)
+        {
+            TrainingLocation location = await _locationRepository.GetByIdAsync(locationId)
+                ?? throw new TrainingLocationNotFoundApplicationException();
+            if (location.UserId != command.UserId)
+                throw new UnauthorizedAccessException();
+        }
+
         TrainingSession trainingSession = TrainingSession.Create
         (
             week.Id,
@@ -62,7 +73,8 @@ public sealed class CreateTrainingSessionCommandHandler : ICommandHandler<Create
             command.MotivationLevel,
             command.SleepLevel,
             command.DOMSLevel,
-            templateSession.Id
+            templateSession.Id,
+            command.LocationId
         );
         await _trainingSessionRepository.AddAsync(trainingSession, ct);
         await _UOW.SaveChangesAsync(ct);

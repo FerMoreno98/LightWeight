@@ -1,11 +1,13 @@
-import { Component, effect, input, output, signal } from '@angular/core';
+import { Component, effect, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { TrainingLocation } from '../../../data/training-api.service';
 
 export interface StartSessionForm {
   motivationLevel: number;
   sleepLevel: number;
   domsLevel: number;
   comments: string | null;
+  locationId: string | null;
 }
 
 interface LevelField {
@@ -29,6 +31,8 @@ export class StartSessionDialog {
   open = input(false);
   sessionName = input('');
   busy = input(false);
+  locations = input<TrainingLocation[]>([]);
+  suggestedLocationId = input<string | null>(null);
 
   confirmed = output<StartSessionForm>();
   cancelled = output<void>();
@@ -42,13 +46,18 @@ export class StartSessionDialog {
 
   values = signal({ motivationLevel: 7, sleepLevel: 7, domsLevel: 3 });
   comments = '';
+  locationId = '';
 
   constructor() {
-    // Every time it opens it starts from the default answers
+    // Every time it opens it starts from the default answers and the suggested location
     effect(() => {
       if (this.open()) {
-        this.values.set({ motivationLevel: 7, sleepLevel: 7, domsLevel: 3 });
-        this.comments = '';
+        untracked(() => {
+          this.values.set({ motivationLevel: 7, sleepLevel: 7, domsLevel: 3 });
+          this.comments = '';
+          const suggested = this.suggestedLocationId();
+          this.locationId = suggested && this.locations().some(l => l.id === suggested) ? suggested : '';
+        });
       }
     });
   }
@@ -60,7 +69,7 @@ export class StartSessionDialog {
   confirm() {
     if (this.busy()) return;
     const comments = this.comments.trim();
-    this.confirmed.emit({ ...this.values(), comments: comments || null });
+    this.confirmed.emit({ ...this.values(), comments: comments || null, locationId: this.locationId || null });
   }
 
   cancel() {

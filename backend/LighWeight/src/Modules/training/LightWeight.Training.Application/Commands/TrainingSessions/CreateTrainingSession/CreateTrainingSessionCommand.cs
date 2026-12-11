@@ -10,5 +10,6 @@ public sealed record CreateTrainingSessionCommand
     int MotivationLevel,
     int SleepLevel,
     int DOMSLevel,
-    string? Comments
+    string? Comments,
+    Guid? LocationId = null
 ) : ICommand<Guid>;

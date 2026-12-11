@@ -35,6 +35,8 @@ public sealed class TrainingSession : AggregateRoot<Guid>
     public int DOMSLevel{get; private set;}
     /// <summary>Session of the template this session follows</summary>
     public Guid? TemplateSessionId{get; private set;}
+    /// <summary>Optional gym/place where the session was performed</summary>
+    public Guid? LocationId { get; private set; }
 
     private List<Set> _sets = new();
 
@@ -50,7 +52,8 @@ public sealed class TrainingSession : AggregateRoot<Guid>
         int motivationLevel,
         int sleepLevel,
         int dOMSLevel,
-        Guid? templateSessionId
+        Guid? templateSessionId,
+        Guid? locationId
     ) : base(Id)
     {
         MicrocycleId = microcycleId;
@@ -63,6 +66,7 @@ public sealed class TrainingSession : AggregateRoot<Guid>
         SleepLevel = sleepLevel;
         DOMSLevel = dOMSLevel;
         TemplateSessionId = templateSessionId;
+        LocationId = locationId;
     }
 
     /// <summary>Sets registered in this session, in the order they were performed</summary>
@@ -78,6 +82,7 @@ public sealed class TrainingSession : AggregateRoot<Guid>
     /// <param name="sleepLevel">Sleep quality (1-10)</param>
     /// <param name="dOMSLevel">DOMS level (1-10)</param>
     /// <param name="TemplateSessionId">Session of the template it follows</param>
+    /// <param name="LocationId">Optional gym/place where the session is performed</param>
     public static TrainingSession Create
     (
         Guid microcycleId,
@@ -88,7 +93,8 @@ public sealed class TrainingSession : AggregateRoot<Guid>
         int motivationLevel,
         int sleepLevel,
         int dOMSLevel,
-        Guid? TemplateSessionId = null
+        Guid? TemplateSessionId = null,
+        Guid? LocationId = null
     )
     {
         if(userId == Guid.Empty)
@@ -107,8 +113,16 @@ public sealed class TrainingSession : AggregateRoot<Guid>
             motivationLevel,
             sleepLevel,
             dOMSLevel,
-            TemplateSessionId
+            TemplateSessionId,
+            LocationId
         );
+    }
+
+    /// <summary>Changes or clears the location while the session is still in progress</summary>
+    public void ChangeLocation(Guid? locationId)
+    {
+        EnsureInProgress();
+        LocationId = locationId;
     }
 
     /// <summary>Finishes the session and calculates its total duration</summary>

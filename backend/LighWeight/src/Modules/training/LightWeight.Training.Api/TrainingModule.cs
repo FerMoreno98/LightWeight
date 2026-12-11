@@ -24,13 +24,18 @@ using LightWeight.Training.Application.Commands.TemplateSets.CreateTemplateSet;
 using LightWeight.Training.Application.Commands.TemplateSuperSets.CreateTemplateSuperSet;
 using LightWeight.Training.Application.Commands.TemplateSuperSets.RemoveTemplateSuperSet;
 using LightWeight.Training.Application.Commands.TemplateSets.ReorderTemplateSets;
+using LightWeight.Training.Application.Commands.TrainingLocations.CreateTrainingLocation;
+using LightWeight.Training.Application.Commands.TrainingLocations.DeleteTrainingLocation;
+using LightWeight.Training.Application.Commands.TrainingLocations.RenameTrainingLocation;
 using LightWeight.Training.Application.Commands.TrainingSessions.AssignSuperSet;
+using LightWeight.Training.Application.Commands.TrainingSessions.ChangeTrainingSessionLocation;
 using LightWeight.Training.Application.Commands.TrainingSessions.CreateTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.DiscardTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.FinishTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.RegisterSet;
 using LightWeight.Training.Application.Commands.TrainingSessions.RemoveSet;
 using LightWeight.Training.Application.Commands.TrainingSessions.UpdateSet;
+using LightWeight.Training.Application.Queries.TrainingLocations.GetUserTrainingLocations;
 using LightWeight.Training.Application.Queries.TrainingSessions.GetPreviousPerformance;
 using LightWeight.Training.Application.Queries.TrainingSessions.GetSessionWorkout;
 using Microsoft.AspNetCore.Mvc;
@@ -82,7 +87,12 @@ public static class TrainingModule
         group.MapPost("/template-session/{templateSessionId:guid}/supersets", CreateTemplateSuperSet).RequireAuthorization();
         group.MapDelete("/template-session/{templateSessionId:guid}/supersets/{superSetGroupId:guid}", RemoveTemplateSuperSet).RequireAuthorization();
         group.MapPut("/template-session/{templateSessionId:guid}/sets/order", ReorderTemplateSets).RequireAuthorization();
+        group.MapGet("/locations", GetUserTrainingLocations).RequireAuthorization();
+        group.MapPost("/locations", CreateTrainingLocation).RequireAuthorization();
+        group.MapPatch("/locations/{locationId:guid}/name", RenameTrainingLocation).RequireAuthorization();
+        group.MapDelete("/locations/{locationId:guid}", DeleteTrainingLocation).RequireAuthorization();
         group.MapPost("/training-session", CreateTrainingSession).RequireAuthorization();
+        group.MapPatch("/training-session/{trainingSessionId:guid}/location", ChangeTrainingSessionLocation).RequireAuthorization();
         group.MapGet("/training-session/workout/{templateSessionId:guid}", GetSessionWorkout).RequireAuthorization();
         group.MapGet("/training-session/previous", GetPreviousPerformance).RequireAuthorization();
         group.MapPost("/training-session/{trainingSessionId:guid}/sets", RegisterSet).RequireAuthorization();
@@ -399,7 +409,8 @@ public static class TrainingModule
             request.MotivationLevel,
             request.SleepLevel,
             request.DOMSLevel,
-            request.Comments
+            request.Comments,
+            request.LocationId
         ), ct);
         return TypedResults.Ok(new { id });
     }
@@ -425,6 +436,7 @@ public static class TrainingModule
         [FromQuery] Guid[] exerciseIds,
         [FromQuery] Guid? excludeSessionId,
         [FromQuery] DateTime? before,
+        [FromQuery] Guid? locationId,
         IMediator mediator,
         HttpContext httpContext,
         CancellationToken ct
@@ -435,7 +447,7 @@ public static class TrainingModule
         // The column is a timestamptz: the moment has to reach the database as UTC
         DateTime? beforeUtc = before is DateTime b ? DateTime.SpecifyKind(b.ToUniversalTime(), DateTimeKind.Utc) : null;
         var previous = await mediator.QueryAsync<GetPreviousPerformanceQuery, List<GetPreviousPerformanceResponse>>(
-            new GetPreviousPerformanceQuery(exerciseIds, excludeSessionId, Guid.Parse(userId), beforeUtc), ct
+            new GetPreviousPerformanceQuery(exerciseIds, excludeSessionId, Guid.Parse(userId), beforeUtc, locationId), ct
         );
         return TypedResults.Ok(previous);
     }
@@ -836,5 +848,81 @@ public static class TrainingModule
             new CopySharedProgramCommand(shareToken, Guid.Parse(userId)), ct
         );
         return TypedResults.Ok(new { id });
+    }
+
+    private static async Task<IResult> GetUserTrainingLocations(
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct
+    )
+    {
+        var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? throw new UnauthorizedAccessException();
+        var locations = await mediator.QueryAsync<GetUserTrainingLocationsQuery, List<TrainingLocationResponse>>(
+            new GetUserTrainingLocationsQuery(Guid.Parse(userId)), ct
+        );
+        return TypedResults.Ok(locations);
+    }
+
+    private static async Task<IResult> CreateTrainingLocation(
+        CreateTrainingLocationRequest request,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct
+    )
+    {
+        var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? throw new UnauthorizedAccessException();
+        var id = await mediator.SendAsync<CreateTrainingLocationCommand, Guid>(
+            new CreateTrainingLocationCommand(Guid.Parse(userId), request.Name), ct
+        );
+        return TypedResults.Ok(new { id });
+    }
+
+    private static async Task<IResult> RenameTrainingLocation(
+        Guid locationId,
+        RenameTrainingLocationRequest request,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct
+    )
+    {
+        var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? throw new UnauthorizedAccessException();
+        await mediator.SendAsync(
+            new RenameTrainingLocationCommand(locationId, Guid.Parse(userId), request.Name), ct
+        );
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> DeleteTrainingLocation(
+        Guid locationId,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct
+    )
+    {
+        var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? throw new UnauthorizedAccessException();
+        await mediator.SendAsync(
+            new DeleteTrainingLocationCommand(locationId, Guid.Parse(userId)), ct
+        );
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> ChangeTrainingSessionLocation(
+        Guid trainingSessionId,
+        ChangeTrainingSessionLocationRequest request,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct
+    )
+    {
+        var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? throw new UnauthorizedAccessException();
+        await mediator.SendAsync(
+            new ChangeTrainingSessionLocationCommand(trainingSessionId, Guid.Parse(userId), request.LocationId), ct
+        );
+        return TypedResults.NoContent();
     }
 }

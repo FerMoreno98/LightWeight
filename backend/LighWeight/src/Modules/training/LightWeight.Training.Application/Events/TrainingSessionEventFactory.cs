@@ -5,18 +5,20 @@ using LightWeight.Training.Domain.Repositories;
 namespace LightWeight.Training.Application.Events;
 
 /// <summary>
-/// Loads what the "session finished" events refer to (exercises and planned sets, in one query each) and builds them.
+/// Loads what the "session finished" events refer to (exercises, planned sets and locations, in one query each) and builds them.
 /// Used for a single session when it is finished and for every session of a user when the dashboard rebuilds
 /// </summary>
 public sealed class TrainingSessionEventFactory
 {
     private readonly IExerciseRepository _exercises;
     private readonly IProgramRepository _programs;
+    private readonly ITrainingLocationRepository _locations;
 
-    public TrainingSessionEventFactory(IExerciseRepository exercises, IProgramRepository programs)
+    public TrainingSessionEventFactory(IExerciseRepository exercises, IProgramRepository programs, ITrainingLocationRepository locations)
     {
         _exercises = exercises;
         _programs = programs;
+        _locations = locations;
     }
 
     /// <param name="sessions">Finished sessions with their sets</param>
@@ -36,9 +38,17 @@ public sealed class TrainingSessionEventFactory
             .Select(s => s.TemplateSetId!.Value)
             .Distinct()
             .ToList();
+        var locationIds = sessions
+            .Where(s => s.LocationId is not null)
+            .Select(s => s.LocationId!.Value)
+            .Distinct()
+            .ToList();
 
         var exercises = (await _exercises.GetByIdsAsync(exerciseIds)).ToDictionary(e => e.Id);
         var plannedSets = (await _programs.GetPlannedSetsIncludingDeletedAsync(templateSetIds)).ToDictionary(p => p.TemplateSetId);
+        var locations = locationIds.Count == 0
+            ? new Dictionary<Guid, TrainingLocation>()
+            : (await _locations.GetByIdsIncludingDeletedAsync(locationIds)).ToDictionary(l => l.Id);
 
         var events = new List<TrainingSessionFinishedIntegrationEvent>();
         foreach (TrainingSession session in sessions)
@@ -47,7 +57,7 @@ public sealed class TrainingSessionEventFactory
             Macrocycle? macrocycle = macrocycles.FirstOrDefault(m =>
                 m.Mesocycles.Any(me => me.Microcycles.Any(w => w.Id == session.MicrocycleId)));
             if (macrocycle is null) continue;
-            events.Add(TrainingIntegrationEventMapper.SessionFinished(session, macrocycle, exercises, plannedSets, occurredAtUtc));
+            events.Add(TrainingIntegrationEventMapper.SessionFinished(session, macrocycle, exercises, plannedSets, locations, occurredAtUtc));
         }
         return events;
     }

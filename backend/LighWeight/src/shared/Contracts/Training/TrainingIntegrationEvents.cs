@@ -24,9 +24,25 @@ public sealed record TrainingSessionFinishedIntegrationEvent(
     int      Sleep,
     int      Doms,
     IReadOnlyList<PerformedSetSnapshot> Sets,
-    DateTime OccurredAtUtc) : IIntegrationEvent
+    DateTime OccurredAtUtc,
+    // Optional gym/place where the session took place (null when unspecified)
+    Guid?    LocationId = null,
+    string?  LocationName = null) : IIntegrationEvent
 {
     public string EventName => EventNames.Training.SessionFinished;
+}
+
+/// <summary>
+/// A training location was renamed: consumers that project the location name onto past sessions update their
+/// stored label so charts and history reflect the new name without requiring a full rebuild
+/// </summary>
+public sealed record TrainingLocationRenamedIntegrationEvent(
+    Guid     LocationId,
+    Guid     UserId,
+    string   Name,
+    DateTime OccurredAtUtc) : IIntegrationEvent
+{
+    public string EventName => EventNames.Training.LocationRenamed;
 }
 
 /// <summary>A set performed in the session, with the data of the planned set it covered (null for an extra set)</summary>

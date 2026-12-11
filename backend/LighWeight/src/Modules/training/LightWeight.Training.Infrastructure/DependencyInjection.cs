@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IMacrocycleRepository,MacrocycleRepository>();
         services.AddScoped<IProgramRepository,ProgramRepository>();
         services.AddScoped<IExerciseRepository,ExerciseRepository>();
+        services.AddScoped<ITrainingLocationRepository,TrainingLocationRepository>();
         services.AddScoped<ITrainingSessionRepository,TrainingSessionRepository>();
         services.AddScoped<IUserNameProjectionStore,UserNameProjectionStore>();
         services.AddScoped<IEventDispatcher, EventDispatcher>();

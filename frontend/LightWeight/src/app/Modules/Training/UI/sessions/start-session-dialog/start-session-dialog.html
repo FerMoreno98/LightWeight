@@ -13,6 +13,22 @@
       <p class="mt-1 text-sm text-muted">{{ sessionName() }} · ¿Cómo llegas hoy?</p>
 
       <div class="mt-6 flex flex-col gap-5">
+        @if (locations().length > 0) {
+          <label class="block">
+            <span class="text-sm font-medium text-fg">Ubicación <span class="font-normal text-subtle">(opcional)</span></span>
+            <select
+              [(ngModel)]="locationId"
+              name="locationId"
+              class="input mt-2"
+            >
+              <option value="">Sin ubicación</option>
+              @for (loc of locations(); track loc.id) {
+                <option [value]="loc.id">{{ loc.name }}</option>
+              }
+            </select>
+          </label>
+        }
+
         @for (field of fields; track field.key) {
           <fieldset>
             <div class="flex items-baseline justify-between gap-2">

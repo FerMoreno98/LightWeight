@@ -52,6 +52,9 @@ public static class EventNames
     {
         /// <summary><c>training.session.finished.v1</c> (the whole session with its sets)</summary>
         public const string SessionFinished = "training.session.finished.v1";
+
+        /// <summary><c>training.location.renamed.v1</c> (a user renamed one of their training locations)</summary>
+        public const string LocationRenamed = "training.location.renamed.v1";
     }
 
     /// <summary>Events emitted by the <b>nutrition</b> module.</summary>

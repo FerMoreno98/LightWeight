@@ -23,13 +23,18 @@ using LightWeight.Training.Application.Commands.TemplateSets.UpdateTemplateSet;
 using LightWeight.Training.Application.Commands.TemplateSets.ReorderTemplateSets;
 using LightWeight.Training.Application.Commands.TemplateSuperSets.CreateTemplateSuperSet;
 using LightWeight.Training.Application.Commands.TemplateSuperSets.RemoveTemplateSuperSet;
+using LightWeight.Training.Application.Commands.TrainingLocations.CreateTrainingLocation;
+using LightWeight.Training.Application.Commands.TrainingLocations.DeleteTrainingLocation;
+using LightWeight.Training.Application.Commands.TrainingLocations.RenameTrainingLocation;
 using LightWeight.Training.Application.Commands.TrainingSessions.AssignSuperSet;
+using LightWeight.Training.Application.Commands.TrainingSessions.ChangeTrainingSessionLocation;
 using LightWeight.Training.Application.Commands.TrainingSessions.CreateTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.DiscardTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.FinishTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.RegisterSet;
 using LightWeight.Training.Application.Commands.TrainingSessions.RemoveSet;
 using LightWeight.Training.Application.Commands.TrainingSessions.UpdateSet;
+using LightWeight.Training.Application.Queries.TrainingLocations.GetUserTrainingLocations;
 using LightWeight.Training.Application.Queries.TrainingSessions.GetPreviousPerformance;
 using LightWeight.Training.Application.Queries.TrainingSessions.GetSessionWorkout;
 using LightWeight.Training.Application.Commands.TrainingTemplates.CreateTrainingTemplate;
@@ -79,7 +84,12 @@ public static class DependencyInjection
         services.AddScoped<IQueryHandler<GetMacrocycleDetailQuery,GetMacrocycleDetailResponse>,GetMacrocycleDetailQueryHandler>();
         services.AddScoped<IQueryHandler<GetMesocycleDetailQuery,GetMesocycleDetailResponse>,GetMesocycleDetailQueryHandler>();
         services.AddScoped<ICommandHandler<CreateProgramCommand, Guid>, CreateProgramCommandHandler>();
+        services.AddScoped<ICommandHandler<CreateTrainingLocationCommand, Guid>, CreateTrainingLocationCommandHandler>();
+        services.AddScoped<ICommandHandler<RenameTrainingLocationCommand>, RenameTrainingLocationCommandHandler>();
+        services.AddScoped<ICommandHandler<DeleteTrainingLocationCommand>, DeleteTrainingLocationCommandHandler>();
+        services.AddScoped<IQueryHandler<GetUserTrainingLocationsQuery, List<TrainingLocationResponse>>, GetUserTrainingLocationsQueryHandler>();
         services.AddScoped<ICommandHandler<CreateTrainingSessionCommand, Guid>, CreateTrainingSessionCommandHandler>();
+        services.AddScoped<ICommandHandler<ChangeTrainingSessionLocationCommand>, ChangeTrainingSessionLocationCommandHandler>();
         services.AddScoped<ICommandHandler<RegisterSetCommand, Guid>, RegisterSetCommandHandler>();
         services.AddScoped<ICommandHandler<UpdateSetCommand>, UpdateSetCommandHandler>();
         services.AddScoped<ICommandHandler<RemoveSetCommand>, RemoveSetCommandHandler>();
@@ -115,6 +125,7 @@ public static class DependencyInjection
         // Domain events -> integration events. They are dispatched by the module's UnitOfWork after saving
         services.AddScoped<TrainingSessionEventFactory>();
         services.AddScoped<IDomainEventHandler<TrainingSessionFinishedDomainEvent>, TrainingSessionDomainEventsHandler>();
+        services.AddScoped<IDomainEventHandler<TrainingLocationRenamedDomainEvent>, TrainingLocationDomainEventsHandler>();
         // The dashboard asks to publish again the finished sessions of a user when it rebuilds its projections
         services.AddScoped<IIntegrationEventHandler<RebuildRequestedIntegrationEvent>, RebuildRequestedIntegrationEventHandler>();
         services.AddScoped<IIntegrationEventHandler<ProfileRecordedIntegrationEvent>, UserProfileProjector>();

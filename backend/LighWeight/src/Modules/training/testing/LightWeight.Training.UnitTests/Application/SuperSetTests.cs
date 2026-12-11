@@ -226,7 +226,7 @@ public class SuperSetTests
         var superSetGroupId = Guid.CreateVersion7();
         session.RegisterSet(scenario.Fly.Id, scenario.Flyes[0].Id, AdvanceTrainingTechniques.None, superSetGroupId, 12, 14m, 8m, false);
         scenario.Sessions.GetByMicrocycleAndTemplateSessionAsync(week.Id, scenario.Session.Id).Returns(session);
-        var handler = new GetSessionWorkoutQueryHandler(scenario.Sessions, scenario.Macrocycles, scenario.Programs, scenario.Exercises);
+        var handler = new GetSessionWorkoutQueryHandler(scenario.Sessions, scenario.Macrocycles, scenario.Programs, scenario.Exercises, Substitute.For<ITrainingLocationRepository>());
         // Act
         var result = await handler.HandleAsync(new GetSessionWorkoutQuery(scenario.Session.Id, scenario.UserId), default);
         // Assert

@@ -313,4 +313,38 @@ public class TrainingSessionTests
         // Assert
         Assert.Throws<TrainingSessionFinishedDomainException>(() => session.EnsureCanBeDiscarded());
     }
+
+    // ---------------------------------------------------------------- Location
+
+    [Fact]
+    public void Create_WithLocationId_StoresLocationId()
+    {
+        var locationId = Guid.CreateVersion7();
+
+        TrainingSession session = TrainingSession.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), "Push A", Now, null, 8, 7, 3, null, locationId);
+
+        Assert.Equal(locationId, session.LocationId);
+    }
+
+    [Fact]
+    public void ChangeLocation_WhileInProgress_UpdatesAndClearsLocation()
+    {
+        TrainingSession session = StartSession();
+        var locationId = Guid.CreateVersion7();
+
+        session.ChangeLocation(locationId);
+        Assert.Equal(locationId, session.LocationId);
+
+        session.ChangeLocation(null);
+        Assert.Null(session.LocationId);
+    }
+
+    [Fact]
+    public void ChangeLocation_OnAFinishedSession_ThrowsDomainException()
+    {
+        TrainingSession session = StartSession();
+        session.Finish(Now.AddHours(1));
+
+        Assert.Throws<TrainingSessionFinishedDomainException>(() => session.ChangeLocation(Guid.CreateVersion7()));
+    }
 }

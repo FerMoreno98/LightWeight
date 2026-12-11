@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { PerformedSet, PreviousExercise, Session, SessionWorkout, Set, SetValues } from '../../../data/training-api.service';
+import { PerformedSet, PreviousExercise, Session, SessionWorkout, Set, SetValues, TrainingLocation } from '../../../data/training-api.service';
 import { TrainingStore } from '../../../state/training.store';
 import { SessionPlan } from './session-plan';
 
@@ -14,10 +14,15 @@ const planned = (id: string, exerciseId: string, exerciseName: string, min: numb
 class FakeStore {
   offline = false;
   calls: { method: string; args: unknown[] }[] = [];
+  previousCalls: unknown[][] = [];
   private nextId = 1;
 
   error = signal<string | null>(null);
   exercises = signal([]);
+  locations = signal<TrainingLocation[]>([
+    { id: 'loc-soria', name: 'Soria' },
+    { id: 'loc-madrid', name: 'Madrid' },
+  ]);
   sessions = signal<Session[]>([{ id: 's1', name: 'Lower A', setsCount: 7, exercisesCount: 4 }]);
   sets = signal<Set[]>([
     planned('sq1', 'squat', 'Sentadilla', 4, 6, 8),
@@ -50,8 +55,35 @@ class FakeStore {
   async GetSetsFromASessionTemplate() { return true; }
   async GetSessionWorkout() { return true; }
   async GetSessionsFromATrainingTemplate() { return true; }
-  async GetPreviousPerformance() { return true; }
+  async GetTrainingLocations() { return true; }
+  async GetPreviousPerformance(...args: unknown[]) {
+    this.previousCalls.push(args);
+    return true;
+  }
   async GetAllExercises() { return true; }
+  async StartTrainingSession(_templateSessionId: string, motivationLevel: number, sleepLevel: number, domsLevel: number, comments: string | null, locationId: string | null = null) {
+    this.calls.push({ method: 'StartTrainingSession', args: [locationId] });
+    const loc = this.locations().find(l => l.id === locationId) ?? null;
+    this.sessionWorkout.set({
+      canStart: false,
+      session: {
+        id: 'ts-started', startAt: '2026-11-18T17:30:00Z', finishedAt: null, duration: '00:00:00',
+        motivationLevel, sleepLevel, domsLevel, comments, sets: [],
+        locationId, locationName: loc?.name ?? null,
+      },
+    });
+    return true;
+  }
+  async ChangeTrainingSessionLocation(_templateSessionId: string, _sessionId: string, locationId: string | null) {
+    this.calls.push({ method: 'ChangeTrainingSessionLocation', args: [locationId] });
+    const workout = this.sessionWorkout()!;
+    const loc = this.locations().find(l => l.id === locationId) ?? null;
+    this.sessionWorkout.set({
+      ...workout,
+      session: { ...workout.session!, locationId, locationName: loc?.name ?? null },
+    });
+    return true;
+  }
   ClearError() { this.error.set(null); }
 
   async RegisterSet(_templateSessionId: string, _sessionId: string, templateSetId: string | null, superSetGroupId: string | null, values: SetValues) {
@@ -214,5 +246,48 @@ describe('SessionPlan', () => {
     expect(page.viewOf(rows[1]).comparison).toEqual({ today: '82,5×11', rpe: '9', change: '+2,5 kg', trend: 'up' });
     expect(page.viewOf(rows[2]).comparison).toEqual({ today: '—', rpe: null, change: 'Saltada', trend: 'skipped' });
     expect(page.finishedSummary()).toEqual({ done: 2, planned: 7, better: 1, compared: 2 });
+  });
+
+  it('shows the chosen location in the header dropdown right after starting a session', async () => {
+    const { fixture, page, store } = await render();
+    store.sessionWorkout.set({ canStart: true, session: null, suggestedLocationId: 'loc-soria' });
+    await fixture.whenStable();
+
+    await page.startSession({ motivationLevel: 8, sleepLevel: 7, domsLevel: 3, comments: null, locationId: 'loc-madrid' });
+    await fixture.whenStable();
+
+    const select = fixture.nativeElement.querySelector('select[aria-label="Ubicación de la sesión"]') as HTMLSelectElement;
+    expect(select.value).toBe('loc-madrid');
+  });
+
+  it('changes location during an active session and reloads previous performance for the new gym', async () => {
+    const { fixture, page, store } = await render();
+    store.calls.length = 0;
+    store.previousCalls.length = 0;
+
+    await page.changeLocation('loc-madrid');
+    await fixture.whenStable();
+
+    const select = fixture.nativeElement.querySelector('select[aria-label="Ubicación de la sesión"]') as HTMLSelectElement;
+    expect(select.value).toBe('loc-madrid');
+    expect(page.activeLocationId()).toBe('loc-madrid');
+    expect(store.calls[0]).toEqual({ method: 'ChangeTrainingSessionLocation', args: ['loc-madrid'] });
+    expect(store.previousCalls).toHaveLength(1);
+    expect(store.previousCalls[0][2]).toBe(true); // reset = true
+    expect(store.previousCalls[0][4]).toBe('loc-madrid');
+  });
+
+  it('labels the exercise heading when previous performance falls back to another location', async () => {
+    const { page, store } = await render();
+    store.previousPerformance.set({
+      squat: {
+        exerciseId: 'squat', performedAt: '2026-11-11T17:30:00Z',
+        locationId: 'loc-soria', locationName: 'Soria', isFromOtherLocation: true,
+        sets: [{ repetitions: 5, weight: 100, rpe: 8, isBodyWeight: false }],
+      },
+    });
+
+    const card = page.cards()[0];
+    expect(card.kind === 'exercise' && card.heading.previousNote).toBe('Anterior de Soria');
   });
 });

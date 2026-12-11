@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { TrainingStore } from '../../../state/training.store';
@@ -47,6 +48,8 @@ interface ExerciseHeading {
   /** Planned exercise when another one is performed instead */
   replacedFrom: string | null;
   scheme: string;
+  /** Shown when "Anterior" had to fall back to a mark from another location */
+  previousNote: string | null;
   isPlan: boolean;
 }
 
@@ -67,7 +70,7 @@ const EMPTY_DRAFTS: StoredDrafts = { values: {}, extraRows: {}, added: [] };
 @Component({
   selector: 'app-session-plan',
   standalone: true,
-  imports: [RouterLink, NgTemplateOutlet, ConfirmDialog, StartSessionDialog, ExercisePicker, SetTable, SetSheet, RestTimer],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, ConfirmDialog, StartSessionDialog, ExercisePicker, SetTable, SetSheet, RestTimer],
   templateUrl: './session-plan.html',
   styleUrl: './session-plan.css',
   host: {
@@ -81,12 +84,25 @@ export class SessionPlan {
 
   error = this.store.error;
   exercises = this.store.exercises;
+  locations = this.store.locations;
   isLoading = signal(true);
+  isChangingLocation = signal(false);
   private templateSessionId = '';
 
   templateSession = computed(() => this.store.sessions().find(s => s.id === this.templateSessionId) ?? null);
   workout = this.store.sessionWorkout;
   session = computed(() => this.workout()?.session ?? null);
+  suggestedLocationId = computed(() => this.workout()?.suggestedLocationId ?? null);
+  activeLocationId = computed(() => this.session()?.locationId ?? null);
+  /** Active locations plus the session's current location if it was soft deleted after the session started */
+  locationOptions = computed(() => {
+    const active = this.locations();
+    const session = this.session();
+    if (session?.locationId && !active.some(l => l.id === session.locationId)) {
+      return [...active, { id: session.locationId, name: session.locationName ?? 'Ubicación eliminada' }];
+    }
+    return active;
+  });
   isFinished = computed(() => !!this.session()?.finishedAt);
   /** Sets can only be recorded while the session is in progress */
   canRecord = computed(() => !!this.session() && !this.isFinished());
@@ -204,6 +220,14 @@ export class SessionPlan {
     inject(DestroyRef).onDestroy(() => { if (this.retryTimer) clearTimeout(this.retryTimer); });
   }
 
+  private previousExerciseIds(): string[] {
+    return [
+      ...this.store.sets().map(s => s.exerciseId),
+      ...this.performed().map(s => s.exerciseId),
+      ...this.drafts().added.map(a => a.exerciseId),
+    ];
+  }
+
   async ngOnInit() {
     const templateId = this.route.snapshot.paramMap.get('templateid')!;
     this.templateSessionId = this.route.snapshot.paramMap.get('sessionid')!;
@@ -212,17 +236,14 @@ export class SessionPlan {
       await Promise.all([
         this.store.GetSetsFromASessionTemplate(templateId, this.templateSessionId),
         this.store.GetSessionWorkout(this.templateSessionId),
+        this.store.GetTrainingLocations(),
         this.templateSession() ? Promise.resolve(true) : this.store.GetSessionsFromATrainingTemplate(templateId),
       ]);
       this.loadOverrides();
       this.loadDrafts();
-      const exerciseIds = [
-        ...this.store.sets().map(s => s.exerciseId),
-        ...this.performed().map(s => s.exerciseId),
-        ...this.drafts().added.map(a => a.exerciseId),
-      ];
-      // "The previous time" is the one before this session, also when an old session is opened
-      await this.store.GetPreviousPerformance(exerciseIds, this.session()?.id ?? null, true, this.session()?.startAt ?? null);
+      // "The previous time" is the one before this session, preferring its location
+      await this.store.GetPreviousPerformance(
+        this.previousExerciseIds(), this.session()?.id ?? null, true, this.session()?.startAt ?? null, this.activeLocationId());
     } finally {
       this.isLoading.set(false);
     }
@@ -244,14 +265,34 @@ export class SessionPlan {
     this.isStarting.set(true);
     try {
       const started = await this.store.StartTrainingSession(
-        this.templateSessionId, form.motivationLevel, form.sleepLevel, form.domsLevel, form.comments);
+        this.templateSessionId, form.motivationLevel, form.sleepLevel, form.domsLevel, form.comments, form.locationId);
       if (started) {
         this.isStartOpen.set(false);
         this.loadOverrides();
         this.loadDrafts();
+        // Refresh "Anterior" for the chosen location
+        await this.store.GetPreviousPerformance(
+          this.previousExerciseIds(), this.session()?.id ?? null, true, this.session()?.startAt ?? null, this.activeLocationId());
       }
     } finally {
       this.isStarting.set(false);
+    }
+  }
+
+  /** Changes the location while the session is in progress and reloads "Anterior" for the new gym */
+  async changeLocation(rawLocationId: string) {
+    const session = this.session();
+    if (!session || !this.canRecord() || this.isChangingLocation()) return;
+    const nextLocationId = rawLocationId || null;
+    if (nextLocationId === (session.locationId ?? null)) return;
+    this.isChangingLocation.set(true);
+    try {
+      if (await this.store.ChangeTrainingSessionLocation(this.templateSessionId, session.id, nextLocationId)) {
+        await this.store.GetPreviousPerformance(
+          this.previousExerciseIds(), session.id, true, session.startAt, nextLocationId);
+      }
+    } finally {
+      this.isChangingLocation.set(false);
     }
   }
 
@@ -461,12 +502,17 @@ export class SessionPlan {
   private heading(item: WorkoutItem, label: string | null): ExerciseHeading {
     const exercise = this.itemExercise(item);
     const isPlan = item.kind === 'plan';
+    const prev = this.store.previousPerformance()[exercise.exerciseId];
+    const previousNote = prev?.isFromOtherLocation
+      ? (prev.locationName ? `Anterior de ${prev.locationName}` : 'Anterior sin ubicación')
+      : null;
     return {
       key: item.key,
       label,
       name: exercise.exerciseName,
       replacedFrom: isPlan && exercise.exerciseId !== item.block.exerciseId ? item.block.exerciseName : null,
       scheme: isPlan ? schemeOf(item.block.sets.map(targetOf)) : 'Fuera del plan',
+      previousNote,
       isPlan,
     };
   }
@@ -800,7 +846,7 @@ export class SessionPlan {
         extraRows: { ...d.extraRows, [key]: (d.extraRows[key] ?? 0) + 1 },
       }));
     }
-    await this.store.GetPreviousPerformance([exercise.id], this.session()?.id ?? null, false, this.session()?.startAt ?? null);
+    await this.store.GetPreviousPerformance([exercise.id], this.session()?.id ?? null, false, this.session()?.startAt ?? null, this.activeLocationId());
   }
 
   /** The pending sets of a block go back to the planned exercise (the recorded ones keep theirs) */

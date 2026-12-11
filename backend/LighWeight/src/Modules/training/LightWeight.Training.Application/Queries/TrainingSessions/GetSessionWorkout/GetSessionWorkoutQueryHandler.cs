@@ -12,19 +12,22 @@ public sealed class GetSessionWorkoutQueryHandler : IQueryHandler<GetSessionWork
     private readonly IMacrocycleRepository _macrocycleRepository;
     private readonly IProgramRepository _programRepository;
     private readonly IExerciseRepository _exerciseRepository;
+    private readonly ITrainingLocationRepository _locationRepository;
 
     public GetSessionWorkoutQueryHandler
     (
         ITrainingSessionRepository trainingSessionRepository,
         IMacrocycleRepository macrocycleRepository,
         IProgramRepository programRepository,
-        IExerciseRepository exerciseRepository
+        IExerciseRepository exerciseRepository,
+        ITrainingLocationRepository locationRepository
     )
     {
         _trainingSessionRepository = trainingSessionRepository;
         _macrocycleRepository = macrocycleRepository;
         _programRepository = programRepository;
         _exerciseRepository = exerciseRepository;
+        _locationRepository = locationRepository;
     }
 
     public async Task<GetSessionWorkoutResponse> HandleAsync(GetSessionWorkoutQuery query, CancellationToken ct = default)
@@ -48,11 +51,27 @@ public sealed class GetSessionWorkoutQueryHandler : IQueryHandler<GetSessionWork
         TrainingSession? session = await _trainingSessionRepository.GetByMicrocycleAndTemplateSessionAsync(week.Id, query.TemplateSessionId);
         if(session is null)
         {
-            return new GetSessionWorkoutResponse(belongsToWeek, null);
+            Guid? suggestedLocationId = null;
+            if (belongsToWeek)
+            {
+                Guid? lastLocationId = await _trainingSessionRepository.GetLastLocationIdOfAUserAsync(query.UserId);
+                // Only suggest the previous location if it is still active (not soft deleted)
+                if (lastLocationId is Guid locId && await _locationRepository.GetByIdAsync(locId) is not null)
+                    suggestedLocationId = locId;
+            }
+            return new GetSessionWorkoutResponse(belongsToWeek, null, suggestedLocationId);
         }
 
         Dictionary<Guid, string> exerciseNames = (await _exerciseRepository.GetByIdsAsync(session.Sets.Select(s => s.ExerciseId)))
             .ToDictionary(e => e.Id, e => e.Name);
+
+        string? locationName = null;
+        if (session.LocationId is Guid sessionLocationId)
+        {
+            var locations = await _locationRepository.GetByIdsIncludingDeletedAsync([sessionLocationId]);
+            locationName = locations.SingleOrDefault()?.Name;
+        }
+
         return new GetSessionWorkoutResponse
         (
             false,
@@ -79,7 +98,9 @@ public sealed class GetSessionWorkoutQueryHandler : IQueryHandler<GetSessionWork
                         s.IsBodyWeight,
                         s.SuperSetGroupId
                     ))
-                    .ToList()
+                    .ToList(),
+                session.LocationId,
+                locationName
             )
         );
     }

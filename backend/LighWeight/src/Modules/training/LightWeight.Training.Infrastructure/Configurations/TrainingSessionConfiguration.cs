@@ -25,6 +25,7 @@ public class TrainingSessionConfiguration : IEntityTypeConfiguration<TrainingSes
         builder.Property(t => t.SleepLevel).HasColumnName("SleepLevel").IsRequired();
         builder.Property(t => t.DOMSLevel).HasColumnName("DOMSLevel").IsRequired();
         builder.Property(t => t.TemplateSessionId).HasColumnName("TemplateSessionId");
+        builder.Property(t => t.LocationId).HasColumnName("LocationId");
         // A session of the template is trained at most once per week
         builder.HasIndex(t => new { t.MicrocycleId, t.TemplateSessionId })
             .HasDatabaseName("Ux_TrainingSession_TemplateSessionPerWeek")
@@ -53,6 +54,14 @@ public class TrainingSessionConfiguration : IEntityTypeConfiguration<TrainingSes
             .WithMany()
             .HasForeignKey(t => t.TemplateSessionId)
             .HasPrincipalKey(ts => ts.Id)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Locations are soft deleted, a hard delete must never remove historical sessions
+        builder.HasOne<TrainingLocation>()
+            .WithMany()
+            .HasForeignKey(t => t.LocationId)
+            .HasPrincipalKey(l => l.Id)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
     }
