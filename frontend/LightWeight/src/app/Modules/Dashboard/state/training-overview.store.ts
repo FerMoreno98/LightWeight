@@ -1,17 +1,19 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { DashboardApiService, SessionPerformance, WeeklyVolume } from '../data/dashboard-api.service';
+import { DashboardApiService, TrainingSessionSummary, WeeklyVolume } from '../data/dashboard-api.service';
 import { TrainingApiService } from '../../Training/data/training-api.service';
-import { ProgressScope } from './exercise-progress.store';
 
-/** Data of the training cards of the home: weekly volume and session performance with wellbeing */
+/** Window shown in the home workload/recovery card */
+export type SessionsPeriod = '12' | '24' | 'macrocycle';
+
+/** Data of the training cards of the home: weekly volume and session workload, effort and recovery */
 @Injectable({ providedIn: 'root' })
 export class TrainingOverviewStore {
     private api = inject(DashboardApiService);
     private trainingApi = inject(TrainingApiService);
 
     private _volume = signal<WeeklyVolume[]>([]);
-    private _sessions = signal<SessionPerformance[]>([]);
+    private _sessions = signal<TrainingSessionSummary[]>([]);
     private _loading = signal(false);
     private _loaded = signal(false);
     private _rebuilding = signal(false);
@@ -25,29 +27,44 @@ export class TrainingOverviewStore {
     rebuilding = this._rebuilding.asReadonly();
     error = this._error.asReadonly();
 
-    // ---------------------------------------------------------------- Period of the session performance
+    // ---------------------------------------------------------------- Period of the sessions card
 
     /** Active macrocycle of the user; null when there is none (or it could not be read) */
     private _macrocycleId = signal<string | null>(null);
-    private _performanceScope = signal<ProgressScope>('macrocycle');
+    private _period = signal<SessionsPeriod>('12');
     private sessionsRequest = 0;
-    hasMacrocycle = computed(() => this._macrocycleId() !== null);
-    /** The period chosen; without an active macrocycle it is always the history */
-    performanceScope = computed<ProgressScope>(() => this.hasMacrocycle() ? this._performanceScope() : 'history');
-    private performanceMacrocycleId = computed(() => this.performanceScope() === 'macrocycle' ? this._macrocycleId() : null);
 
-    /** Changes the period of the performance chart and reloads only its sessions */
-    async SetPerformanceScope(scope: ProgressScope): Promise<boolean> {
-        if (scope === this.performanceScope()) return true;
-        this._performanceScope.set(scope);
+    hasMacrocycle = computed(() => this._macrocycleId() !== null);
+    /** Active period; falls back to the last 12 sessions when there is no active macrocycle */
+    period = computed<SessionsPeriod>(() => (this._period() === 'macrocycle' && !this.hasMacrocycle() ? '12' : this._period()));
+    private sessionsMacrocycleId = computed(() => (this.period() === 'macrocycle' ? this._macrocycleId() : null));
+
+    /** Sessions visible in the selected window (12, 24, or every session of the active macrocycle) */
+    visibleSessions = computed<TrainingSessionSummary[]>(() => {
+        const all = this._sessions();
+        const p = this.period();
+        if (p === 'macrocycle') return all;
+        return all.slice(-(p === '24' ? 24 : 12));
+    });
+
+    /** Changes the visible period; switching between 12 and 24 reuses the already loaded history */
+    async SetPeriod(period: SessionsPeriod): Promise<boolean> {
+        const effective: SessionsPeriod = period === 'macrocycle' && !this.hasMacrocycle() ? '12' : period;
+        const previous = this.period();
+        if (effective === previous) return true;
+
+        const scopeChanged = (previous === 'macrocycle') !== (effective === 'macrocycle');
+        this._period.set(effective);
+        if (!scopeChanged) return true;
+
         const request = ++this.sessionsRequest;
         this._error.set(null);
         try {
-            const sessions = await firstValueFrom(this.api.GetSessionsPerformance(this.performanceMacrocycleId()));
+            const sessions = await firstValueFrom(this.api.GetTrainingSessions(this.sessionsMacrocycleId()));
             if (request === this.sessionsRequest) this._sessions.set(sessions);
             return true;
         } catch {
-            if (request === this.sessionsRequest) this._error.set('No se ha podido cargar el rendimiento de tus sesiones');
+            if (request === this.sessionsRequest) this._error.set('No se han podido cargar tus sesiones');
             return false;
         }
     }
@@ -57,7 +74,7 @@ export class TrainingOverviewStore {
             const current = await firstValueFrom(this.trainingApi.GetCurrentMicrocycle());
             this._macrocycleId.set(current.macrocycleId);
         } catch {
-            // Not critical: the chart shows the whole history
+            // Not critical: the chart stays on recent history
             this._macrocycleId.set(null);
         }
     }
@@ -71,7 +88,7 @@ export class TrainingOverviewStore {
             const request = ++this.sessionsRequest;
             const [volume, sessions] = await Promise.all([
                 firstValueFrom(this.api.GetTrainingVolume()),
-                firstValueFrom(this.api.GetSessionsPerformance(this.performanceMacrocycleId())),
+                firstValueFrom(this.api.GetTrainingSessions(this.sessionsMacrocycleId())),
             ]);
             this._volume.set(volume);
             // The period may have been changed meanwhile: its own request brings the sessions

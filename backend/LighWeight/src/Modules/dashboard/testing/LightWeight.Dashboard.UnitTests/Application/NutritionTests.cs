@@ -3,7 +3,7 @@ using LightWeight.Dashboard.Application.Calculations.Nutrition;
 using LightWeight.Dashboard.Application.Projections.BodyMetrics;
 using LightWeight.Dashboard.Application.Projectors.Nutrition;
 using LightWeight.Dashboard.Application.Queries.Nutrition.GetNutritionEvolution;
-using LightWeight.Dashboard.Application.Queries.Training.GetSessionsPerformance;
+using LightWeight.Dashboard.Application.Queries.Training.GetTrainingSessions;
 using LightWeight.Dashboard.UnitTests.Fakes;
 using LightWeight.shared.Contracts.Nutrition;
 using LightWeight.shared.Types;
@@ -156,7 +156,7 @@ public class NutritionTests
     // ---------------------------------------------------------------- Sessions
 
     [Fact]
-    public async Task SessionsPerformance_CarryWhatWasEatenAroundEachSession_InMadrid()
+    public async Task TrainingSessions_CarryWhatWasEatenAroundEachSession_InMadrid()
     {
         var data = new TrainingData();
         // 23:30 UTC on Monday 16 November is already Tuesday 17 in Madrid: the previous day is Monday
@@ -166,8 +166,8 @@ public class NutritionTests
         _bodyMetrics.Weights[Guid.CreateVersion7()] = new WeightProjection
             { MeasurementId = Guid.CreateVersion7(), UserId = data.UserId, MeasuredAt = new DateTime(2026, 11, 10, 7, 0, 0, DateTimeKind.Utc), Weight = 76m };
 
-        var sessions = await new GetSessionsPerformanceQueryHandler(data.Store(), _nutrition, _bodyMetrics)
-            .HandleAsync(new GetSessionsPerformanceQuery(data.UserId));
+        var sessions = await new GetTrainingSessionsQueryHandler(data.Store(), _nutrition, _bodyMetrics)
+            .HandleAsync(new GetTrainingSessionsQuery(data.UserId));
 
         SessionNutrition nutrition = Assert.Single(sessions).Nutrition!;
         Assert.Equal(1900m, nutrition.PreviousDayCalories);
@@ -176,13 +176,13 @@ public class NutritionTests
     }
 
     [Fact]
-    public async Task SessionsPerformance_WithoutDiary_HaveNoNutrition()
+    public async Task TrainingSessions_WithoutDiary_HaveNoNutrition()
     {
         var data = new TrainingData();
         data.Set(data.Session(TrainingData.Monday), data.Bench, 100, 10, 8);
 
-        var sessions = await new GetSessionsPerformanceQueryHandler(data.Store(), _nutrition, _bodyMetrics)
-            .HandleAsync(new GetSessionsPerformanceQuery(data.UserId));
+        var sessions = await new GetTrainingSessionsQueryHandler(data.Store(), _nutrition, _bodyMetrics)
+            .HandleAsync(new GetTrainingSessionsQuery(data.UserId));
 
         Assert.Null(Assert.Single(sessions).Nutrition);
     }

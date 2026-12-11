@@ -9,7 +9,7 @@ using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetWeightEvolution;
 using LightWeight.Dashboard.Application.Calculations.Training;
 using LightWeight.Dashboard.Application.Queries.Training.GetExerciseProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetExercisesProgress;
-using LightWeight.Dashboard.Application.Queries.Training.GetSessionsPerformance;
+using LightWeight.Dashboard.Application.Queries.Training.GetTrainingSessions;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingLocations;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingVolume;
 using LightWeight.shared.Mediator;
@@ -31,9 +31,9 @@ public static class DashboardModule
         group.MapGet("/bodymetrics/perimeters", GetPerimetersEvolution);
         group.MapGet("/bodymetrics/skinfolds", GetSkinFoldsEvolution);
 
-        // Training: volume and session performance (home) and progress per exercise (Progreso)
+        // Training: volume and sessions load/wellbeing (home) and progress per exercise (Progreso)
         group.MapGet("/training/volume", GetTrainingVolume);
-        group.MapGet("/training/sessions", GetSessionsPerformance);
+        group.MapGet("/training/sessions", GetTrainingSessions);
         group.MapGet("/training/locations", GetTrainingLocations);
         group.MapGet("/training/exercises", GetExercisesProgress);
         group.MapGet("/training/exercises/{exerciseId:guid}", GetExerciseProgress);
@@ -98,11 +98,11 @@ public static class DashboardModule
         return TypedResults.Ok(volume);
     }
 
-    /// <param name="macrocycleId">Only the sessions of this macrocycle, compared only within it (absent: the whole history)</param>
-    private static async Task<IResult> GetSessionsPerformance(Guid? macrocycleId, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    /// <param name="macrocycleId">Only the sessions of this macrocycle (absent: the whole history)</param>
+    private static async Task<IResult> GetTrainingSessions(Guid? macrocycleId, IMediator mediator, HttpContext httpContext, CancellationToken ct)
     {
-        var sessions = await mediator.QueryAsync<GetSessionsPerformanceQuery, List<SessionPerformanceResponse>>(
-            new GetSessionsPerformanceQuery(UserId(httpContext), macrocycleId), ct);
+        var sessions = await mediator.QueryAsync<GetTrainingSessionsQuery, List<TrainingSessionSummaryResponse>>(
+            new GetTrainingSessionsQuery(UserId(httpContext), macrocycleId), ct);
         return TypedResults.Ok(sessions);
     }
 

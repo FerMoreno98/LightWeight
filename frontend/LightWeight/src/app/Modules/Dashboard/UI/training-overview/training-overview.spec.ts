@@ -1,24 +1,39 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { DashboardApiService, SessionPerformance, WeeklyVolume } from '../../data/dashboard-api.service';
+import { DashboardApiService, TrainingSessionSummary, WeeklyVolume } from '../../data/dashboard-api.service';
 import { TrainingApiService } from '../../../Training/data/training-api.service';
 import { TrainingOverview } from './training-overview';
 
-const session: SessionPerformance = {
-  sessionId: 's1', name: 'Torso A', startedAt: '2026-10-05T17:30:00Z', performance: 2.5, comparedExercises: 3,
-  motivation: 8, sleep: 7, doms: 3, excluded: [], nutrition: null,
+const session: TrainingSessionSummary = {
+  sessionId: 's1',
+  name: 'Torso A',
+  weekNumber: 1,
+  startedAt: '2026-10-05T17:30:00Z',
+  totalSets: 14,
+  averageRpe: 8.5,
+  motivation: 8,
+  sleep: 7,
+  doms: 3,
+  nutrition: null,
 };
 const week: WeeklyVolume = { microcycleId: 'w1', weekNumber: 1, startedAt: '2026-10-05T17:30:00Z', setsByMuscle: { Chest: 10 } };
 
-async function render(volume: WeeklyVolume[], history: SessionPerformance[], macrocycleId: string | null = 'new') {
+async function render(
+  volume: WeeklyVolume[],
+  history: TrainingSessionSummary[],
+  macrocycleId: string | null = 'm1',
+  macroSessions: TrainingSessionSummary[] = [],
+) {
   await TestBed.configureTestingModule({
     imports: [TrainingOverview],
     providers: [
-      { provide: DashboardApiService, useValue: {
-        GetTrainingVolume: () => of(volume),
-        // The new macrocycle has no session yet; the history has the ones of the previous one
-        GetSessionsPerformance: (macrocycleId: string | null = null) => of(macrocycleId ? [] : history),
-      } },
+      {
+        provide: DashboardApiService,
+        useValue: {
+          GetTrainingVolume: () => of(volume),
+          GetTrainingSessions: (id: string | null = null) => of(id ? macroSessions : history),
+        },
+      },
       { provide: TrainingApiService, useValue: { GetCurrentMicrocycle: () => of({ macrocycleId }) } },
     ],
   }).compileComponents();
@@ -26,94 +41,90 @@ async function render(volume: WeeklyVolume[], history: SessionPerformance[], mac
   await fixture.whenStable();
   await new Promise(resolve => setTimeout(resolve));
   await fixture.whenStable();
-  return fixture.nativeElement as HTMLElement;
+  return fixture;
 }
 
 describe('TrainingOverview', () => {
-  it('in a macrocycle just started it keeps the period filter and offers the history', async () => {
-    const el = await render([week], [session]);
+  it('shows the last 12 sessions by default even when the active macrocycle has no sessions yet, and shows empty state when switching to it', async () => {
+    const fixture = await render([week], [session], 'new', []);
+    const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.querySelector('app-scope-toggle')).not.toBeNull();
+    expect(el.textContent).toContain('Carga, esfuerzo y recuperación');
+    expect(el.textContent).toContain('Torso A');
+    expect(el.textContent).toContain('14 series totales');
+
+    const macroBtn = [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Periodo"] button')].find(b =>
+      b.textContent?.includes('Macrociclo actual'),
+    )!;
+    macroBtn.click();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
     expect(el.textContent).toContain('Todavía no has terminado ninguna sesión en este macrociclo');
-    expect(el.textContent).toContain('Volumen semanal');
-    expect(el.textContent).not.toContain('Aún no hay sesiones terminadas');
+    expect(el.textContent).toContain('Ver últimas 12');
   });
 
-  const withDiary = (id: string, startedAt: string, calories: number): SessionPerformance => ({
-    ...session, sessionId: id, startedAt,
-    nutrition: { previousDayCalories: calories, previousDayCarbohydratePerKg: 3.2, sameDayCalories: 2500, proteinPerKgLast7Days: 1.9 },
-  });
-
-  it('offers the Nutrición tab only when some session has diary around it', async () => {
-
-    const without = await render([week], [session], null);
+  it('offers the Nutrición tab only when some session has FatSecret data and renders dashes for missing days', async () => {
+    const without = (await render([week], [session], null)).nativeElement as HTMLElement;
     expect(without.querySelector('[role=tablist]')).toBeNull();
     TestBed.resetTestingModule();
 
-    const el = await render([week], [session, withDiary('s2', '2026-10-07T17:30:00Z', 2000), withDiary('s3', '2026-10-09T17:30:00Z', 2200)], null);
+    const withDiary: TrainingSessionSummary = {
+      ...session,
+      sessionId: 's2',
+      name: 'Pierna A',
+      startedAt: '2026-10-07T17:30:00Z',
+      nutrition: { previousDayCalories: 2305, previousDayCarbohydratePerKg: 3.4, sameDayCalories: 2247, proteinPerKgLast7Days: null },
+    };
+    const fixture = await render([week], [session, withDiary], null);
+    const el = fixture.nativeElement as HTMLElement;
+
     const tabs = [...el.querySelectorAll<HTMLButtonElement>('[role=tab]')];
     expect(tabs.map(t => t.textContent?.trim())).toEqual(['Bienestar', 'Nutrición']);
-    expect(el.textContent).toContain('Sueño');
+
     tabs[1].click();
-    await new Promise(resolve => setTimeout(resolve));
-    expect(el.textContent).toContain('Kcal · día anterior');
-    expect(el.textContent).toContain('tu media 2100');
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Kcal ant.');
+    expect(el.textContent).toContain('2305');
+    expect(el.textContent).toContain('—');
+    expect(el.textContent).not.toContain('Prot 7d');
+    expect(el.textContent).toContain('Nutrición · FatSecret');
   });
 
-  it('needs two sessions with diary on two different days before drawing the nutrition rows', async () => {
-    // Two sessions of the same day share the same day of diary: still one record
-    const el = await render([week], [withDiary('s2', '2026-10-07T07:30:00Z', 2000), withDiary('s3', '2026-10-07T18:30:00Z', 2000)], null);
-    el.querySelectorAll<HTMLButtonElement>('[role=tab]')[1].click();
-    await new Promise(resolve => setTimeout(resolve));
+  it('updates the selected session detail card when clicking another session in the heatmap', async () => {
+    const second: TrainingSessionSummary = {
+      ...session,
+      sessionId: 's2',
+      name: 'Pull pesado',
+      weekNumber: 2,
+      startedAt: '2026-10-08T17:30:00Z',
+      totalSets: 18,
+      averageRpe: 9.2,
+      sleep: 5,
+      doms: 6,
+      motivation: 6,
+    };
+    const fixture = await render([week], [session, second], null);
+    const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.textContent).toContain('Aún hay poco para comparar');
-    expect(el.textContent).not.toContain('Kcal · día anterior');
-  });
+    // Latest session selected by default
+    expect(el.textContent).toContain('Pull pesado');
+    expect(el.textContent).toContain('Sem 2');
 
-  it('needs two sessions on two different days before drawing the wellbeing rows', async () => {
-    const one = await render([week], [session], null);
-    expect(one.textContent).toContain('Aún hay poco para comparar');
-    expect(one.textContent).not.toContain('Agujetas');
-    TestBed.resetTestingModule();
+    // Click first session's sleep cell
+    const sleepCell = el.querySelector<HTMLButtonElement>('button[aria-label^="Sueño 7 de 10"]')!;
+    sleepCell.click();
+    fixture.detectChanges();
 
-    const sameDay = await render([week], [session, { ...session, sessionId: 's2', startedAt: '2026-10-05T19:30:00Z' }], null);
-    expect(sameDay.textContent).not.toContain('Agujetas');
-    TestBed.resetTestingModule();
-
-    const twoDays = await render([week], [session, { ...session, sessionId: 's2', startedAt: '2026-10-07T17:30:00Z' }], null);
-    expect(twoDays.textContent).toContain('Agujetas');
-    expect(twoDays.textContent).not.toContain('Aún hay poco para comparar');
+    expect(el.textContent).toContain('Torso A');
+    expect(el.textContent).toContain('Sem 1');
   });
 
   it('says there is nothing yet only when no session was ever finished', async () => {
-    const el = await render([], []);
+    const el = (await render([], [], 'm1', [])).nativeElement as HTMLElement;
 
     expect(el.textContent).toContain('Aún no hay sesiones terminadas');
-    expect(el.querySelector('app-scope-toggle')).toBeNull();
-  });
-
-  it('shows the location filter only when sessions span multiple locations and filters by gym', async () => {
-    // Only one location → filter stays hidden
-    const single = await render([week], [
-      { ...session, sessionId: 's1', locationId: 'loc-soria', locationName: 'Soria' },
-      { ...session, sessionId: 's2', startedAt: '2026-10-07T17:30:00Z', locationId: 'loc-soria', locationName: 'Soria' },
-    ], null);
-    expect(single.querySelector('[aria-label="Filtrar por ubicación"]')).toBeNull();
-    TestBed.resetTestingModule();
-
-    // Two locations → filter shows Todas, Madrid, Soria and filters sessions (1 Madrid session → wellbeing not ready)
-    const multi = await render([week], [
-      { ...session, sessionId: 's1', startedAt: '2026-10-05T17:30:00Z', locationId: 'loc-soria', locationName: 'Soria' },
-      { ...session, sessionId: 's2', startedAt: '2026-10-07T17:30:00Z', locationId: 'loc-soria', locationName: 'Soria' },
-      { ...session, sessionId: 's3', startedAt: '2026-10-09T17:30:00Z', locationId: 'loc-madrid', locationName: 'Madrid' },
-    ], null);
-    const buttons = [...multi.querySelectorAll<HTMLButtonElement>('[aria-label="Filtrar por ubicación"] button')];
-    expect(buttons.map(b => b.textContent?.trim())).toEqual(['Todas', 'Madrid', 'Soria']);
-    expect(multi.textContent).toContain('Agujetas');
-
-    // Selecting Madrid (only 1 session) updates the aligned wellbeing rows too
-    buttons[1].click();
-    await new Promise(resolve => setTimeout(resolve));
-    expect(multi.textContent).toContain('Aún hay poco para comparar');
+    expect(el.querySelector('[aria-label="Periodo"]')).toBeNull();
   });
 });

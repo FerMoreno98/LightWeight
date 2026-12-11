@@ -30,98 +30,314 @@
       Aún no hay sesiones terminadas.
     </div>
   } @else {
-    <!-- Session performance over the wellbeing it started with -->
-    <article class="rounded-xl border border-line bg-surface p-5 shadow-lg shadow-black/20">
-      <header class="mb-4">
-        <h3 class="text-lg font-semibold text-fg">Rendimiento de cada sesión</h3>
-        <p class="mt-1 text-xs text-subtle">
-          1RM estimado de la primera serie de cada ejercicio frente a la misma vez de la semana anterior (1ª con 1ª, 2ª con 2ª), en la misma zona de repeticiones y ubicación, de media.
-          Debajo, cómo llegabas: sueño, agujetas y motivación{{ hasNutrition() ? ', o lo que comiste' : '' }}.
-        </p>
-        <div class="mt-3 space-y-2">
-          <app-scope-toggle
-            label="Periodo"
-            [value]="store.performanceScope()"
-            [disabled]="!store.hasMacrocycle()"
-            (changed)="store.SetPerformanceScope($event)"
-          />
-          <app-location-filter
-            [locations]="availableLocations()"
-            [hasUnassigned]="hasUnassignedLocation()"
-            [value]="locationFilter()"
-            (changed)="setLocationFilter($event)"
-          />
+    <!-- Workload, effort (average RPE) and recovery per session -->
+    <article class="rounded-xl border border-line bg-surface p-4 shadow-lg shadow-black/20 sm:p-5">
+      <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-semibold text-fg">Carga, esfuerzo y recuperación</h3>
+          <p class="mt-0.5 text-xs text-subtle">Series, RPE medio y cómo llegabas a cada sesión.</p>
+        </div>
+        <div role="group" aria-label="Periodo" class="inline-flex rounded-lg border border-line bg-canvas p-0.5">
+          @for (opt of periodOptions; track opt.value) {
+            <button
+              type="button"
+              [disabled]="opt.value === 'macrocycle' && !store.hasMacrocycle()"
+              [attr.aria-pressed]="store.period() === opt.value"
+              (click)="store.SetPeriod(opt.value)"
+              class="min-h-8 rounded-md px-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
+              [class]="store.period() === opt.value ? 'bg-accent text-accent-ink' : 'text-muted hover:text-fg'"
+            >
+              {{ opt.label }}
+            </button>
+          }
         </div>
       </header>
-      @if (store.sessions().length === 0) {
-        <!-- A macrocycle just started: the filter stays so the history can still be seen -->
+
+      @if (visibleSessions().length === 0) {
+        <!-- Active macrocycle selected with no finished sessions yet -->
         <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line bg-canvas/40 px-4 py-8 text-center">
           <p class="text-sm text-muted">Todavía no has terminado ninguna sesión en este macrociclo.</p>
-          <button type="button" class="btn btn-secondary btn-sm" (click)="store.SetPerformanceScope('history')">Ver el histórico</button>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="store.SetPeriod('12')">Ver últimas 12</button>
         </div>
-      } @else if (hasPerformance()) {
-        <app-bar-chart
-          label="Rendimiento"
-          [points]="performancePoints()"
-          unit="%"
-          [xDomain]="sessionDates()"
-          ariaLabel="Rendimiento de cada sesión frente a la misma vez de la semana anterior, en porcentaje"
-        />
       } @else {
-        <p class="rounded-xl border border-dashed border-line bg-canvas/40 px-4 py-6 text-center text-sm text-muted">
-          El rendimiento aparece cuando repites un ejercicio en la misma zona de repeticiones{{ store.performanceScope() === 'macrocycle' ? ' dentro de este macrociclo' : '' }}.
-        </p>
-      }
-      @if (store.sessions().length > 0) {
-      <!-- One thin row per measure, on the same dates as the performance above -->
-      <div class="mt-4 border-t border-line/60 pt-4">
-        @if (hasNutrition()) {
-          <div role="tablist" aria-label="Qué mostrar bajo el rendimiento" class="mb-3 grid grid-cols-2 gap-1 rounded-lg border border-line bg-canvas p-1">
-            <button type="button" role="tab" [attr.aria-selected]="context() === 'wellbeing'" (click)="selectContext('wellbeing')"
-              class="min-h-11 rounded-md text-sm font-semibold transition"
-              [class]="context() === 'wellbeing' ? 'bg-raised text-fg' : 'text-muted hover:text-fg'">Bienestar</button>
-            <button type="button" role="tab" [attr.aria-selected]="context() === 'nutrition'" (click)="selectContext('nutrition')"
-              class="min-h-11 rounded-md text-sm font-semibold transition"
-              [class]="context() === 'nutrition' ? 'bg-raised text-fg' : 'text-muted hover:text-fg'">Nutrición</button>
+        <!-- Period KPIs -->
+        <div class="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div class="rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <p class="text-[11px] font-semibold tracking-wider text-subtle uppercase">Sesiones</p>
+            <p class="mt-0.5 font-display text-2xl font-bold leading-none text-fg">{{ visibleSessions().length }}</p>
+            <p class="mt-1 text-[11px] text-muted">{{ totalSets() }} series totales</p>
           </div>
-        }
-        @if (!rowsReady()) {
-          <div class="rounded-xl border border-dashed border-line bg-canvas/40 px-4 py-6 text-center text-sm text-muted">
-            @if (context() === 'nutrition') {
-              Aún hay poco para comparar. Cuando tengas al menos dos sesiones con tu diario de FatSecret del día anterior, en días distintos, verás aquí cómo se relaciona lo que comes con tu rendimiento.
-            } @else {
-              Aún hay poco para comparar. Cuando tengas al menos dos sesiones en días distintos, verás aquí cómo llegabas a cada una: sueño, agujetas y motivación.
-            }
+          <div class="rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <p class="text-[11px] font-semibold tracking-wider text-subtle uppercase">RPE medio</p>
+            <p class="mt-0.5 font-display text-2xl font-bold leading-none text-warning">{{ formatOneDecimal(averageRpe()) }}</p>
+            <p class="mt-1 text-[11px] text-muted">Última: {{ formatOneDecimal(latestSession()?.averageRpe ?? null) }}</p>
           </div>
-        } @else {
-        <div class="space-y-1" role="group" [attr.aria-label]="context() === 'nutrition' ? 'Kcal y carbohidratos del día anterior y proteína de la semana de cada sesión' : 'Sueño, agujetas y motivación de cada sesión, de 1 a 10'">
-          @for (row of contextRows(); track row.series[0].label) {
-            <div>
-              <div class="flex items-baseline justify-between text-xs text-muted">
-                <span class="font-display text-sm font-semibold uppercase tracking-wide text-soft">{{ row.series[0].label }}</span>
-                <span>{{ row.scale }}</span>
+          <div class="rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <p class="text-[11px] font-semibold tracking-wider text-subtle uppercase">Sueño medio</p>
+            <p class="mt-0.5 font-display text-2xl font-bold leading-none text-[#7db4f5]">
+              {{ formatOneDecimal(averageSleep()) }}<span class="text-sm font-medium text-muted"> /10</span>
+            </p>
+            <p class="mt-1 text-[11px] text-muted">Última: {{ latestSession()?.sleep }} / 10</p>
+          </div>
+          <div class="rounded-lg border border-line bg-canvas px-3 py-2.5">
+            <p class="text-[11px] font-semibold tracking-wider text-subtle uppercase">Agujetas medias</p>
+            <p class="mt-0.5 font-display text-2xl font-bold leading-none text-accent">
+              {{ formatOneDecimal(averageDoms()) }}<span class="text-sm font-medium text-muted"> /10</span>
+            </p>
+            <p class="mt-1 text-[11px] text-muted">Pico: {{ maxDoms() }} / 10</p>
+          </div>
+        </div>
+
+        <!-- Sets bars + average RPE line -->
+        <app-session-load-chart
+          [sessions]="visibleSessions()"
+          [selectedId]="selectedSession()?.sessionId ?? null"
+          (selected)="selectSession($event)"
+        />
+
+        <!-- Recovery / nutrition heatmap aligned per session -->
+        <div class="mt-4 border-t border-line/70 pt-4">
+          @if (hasNutrition()) {
+            <div role="tablist" aria-label="Qué mostrar bajo la carga" class="mb-3 grid grid-cols-2 gap-1 rounded-lg border border-line bg-canvas p-1">
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="context() === 'wellbeing'"
+                (click)="selectContext('wellbeing')"
+                class="min-h-10 rounded-md text-sm font-semibold transition"
+                [class]="context() === 'wellbeing' ? 'bg-raised text-fg' : 'text-muted hover:text-fg'"
+              >
+                Bienestar
+              </button>
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="context() === 'nutrition'"
+                (click)="selectContext('nutrition')"
+                class="min-h-10 rounded-md text-sm font-semibold transition"
+                [class]="context() === 'nutrition' ? 'bg-raised text-fg' : 'text-muted hover:text-fg'"
+              >
+                Nutrición
+              </button>
+            </div>
+          }
+
+          <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <span class="font-display text-xs font-semibold tracking-wider text-soft uppercase">
+              {{ context() === 'wellbeing' ? 'Cómo llegabas a cada sesión' : 'Diario de FatSecret (día anterior)' }}
+            </span>
+            <span class="text-[11px] text-subtle">Pulsa un día para ver su detalle</span>
+          </div>
+
+          @if (context() === 'wellbeing') {
+            <div class="overflow-x-auto pb-1">
+              <div class="grid items-center gap-1" [style.grid-template-columns]="wellbeingGridColumns()" role="group" aria-label="Sueño, agujetas y motivación de cada sesión, de 1 a 10">
+                <span class="font-display text-xs font-semibold tracking-wide text-soft uppercase">Sueño</span>
+                @for (s of visibleSessions(); track s.sessionId) {
+                  <button
+                    type="button"
+                    (click)="selectSession(s.sessionId)"
+                    [style.background-color]="sleepBg(s.sleep)"
+                    [class.ring-2]="selectedSession()?.sessionId === s.sessionId"
+                    [class.ring-fg]="selectedSession()?.sessionId === s.sessionId"
+                    class="flex h-7 items-center justify-center rounded-md font-display text-xs font-semibold text-fg transition hover:ring-1 hover:ring-fg/80"
+                    [attr.aria-label]="'Sueño ' + s.sleep + ' de 10 el ' + formatDate(s.startedAt)"
+                  >
+                    {{ s.sleep }}
+                  </button>
+                }
+
+                <span class="font-display text-xs font-semibold tracking-wide text-soft uppercase">Agujetas</span>
+                @for (s of visibleSessions(); track s.sessionId) {
+                  <button
+                    type="button"
+                    (click)="selectSession(s.sessionId)"
+                    [style.background-color]="domsBg(s.doms)"
+                    [class.ring-2]="selectedSession()?.sessionId === s.sessionId"
+                    [class.ring-fg]="selectedSession()?.sessionId === s.sessionId"
+                    class="flex h-7 items-center justify-center rounded-md font-display text-xs font-semibold text-fg transition hover:ring-1 hover:ring-fg/80"
+                    [attr.aria-label]="'Agujetas ' + s.doms + ' de 10 el ' + formatDate(s.startedAt)"
+                  >
+                    {{ s.doms }}
+                  </button>
+                }
+
+                <span class="font-display text-xs font-semibold tracking-wide text-soft uppercase">Motivac.</span>
+                @for (s of visibleSessions(); track s.sessionId) {
+                  <button
+                    type="button"
+                    (click)="selectSession(s.sessionId)"
+                    [style.background-color]="motivationBg(s.motivation)"
+                    [class.ring-2]="selectedSession()?.sessionId === s.sessionId"
+                    [class.ring-fg]="selectedSession()?.sessionId === s.sessionId"
+                    class="flex h-7 items-center justify-center rounded-md font-display text-xs font-semibold text-fg transition hover:ring-1 hover:ring-fg/80"
+                    [attr.aria-label]="'Motivación ' + s.motivation + ' de 10 el ' + formatDate(s.startedAt)"
+                  >
+                    {{ s.motivation }}
+                  </button>
+                }
+
+                <span></span>
+                @for (s of visibleSessions(); track s.sessionId) {
+                  <span class="text-center font-display text-[10.5px] text-subtle">{{ formatDate(s.startedAt) }}</span>
+                }
               </div>
-              <app-line-chart
-                [series]="row.series"
-                unit=""
-                [xDomain]="sessionDates()"
-                [yRange]="row.yRange"
-                [band]="row.band"
-                variant="spark"
-                [ariaLabel]="row.series[0].label + ' de cada sesión'"
-              />
+            </div>
+          } @else if (!hasVisibleNutrition()) {
+            <div class="rounded-xl border border-dashed border-line bg-canvas/40 px-4 py-5 text-center text-xs text-muted">
+              Sin registros de FatSecret el día anterior a las sesiones de este periodo.
+            </div>
+          } @else {
+            <div class="overflow-x-auto pb-1">
+              <div class="grid items-center gap-1" [style.grid-template-columns]="nutritionGridColumns()" role="group" aria-label="Kcal y carbohidratos del día anterior de cada sesión">
+                <span class="font-display text-xs font-semibold tracking-wide text-soft uppercase">Kcal ant.</span>
+                @for (s of visibleSessions(); track s.sessionId) {
+                  @let cal = s.nutrition?.previousDayCalories ?? null;
+                  <button
+                    type="button"
+                    (click)="selectSession(s.sessionId)"
+                    [style.background-color]="cal !== null ? 'rgba(201, 133, 0, 0.28)' : null"
+                    [class]="cal !== null ? 'text-fg' : 'border border-dashed border-line bg-canvas/60 text-subtle'"
+                    [class.ring-2]="selectedSession()?.sessionId === s.sessionId"
+                    [class.ring-fg]="selectedSession()?.sessionId === s.sessionId"
+                    class="flex h-7 items-center justify-center rounded-md font-display text-xs font-semibold transition hover:ring-1 hover:ring-fg/80"
+                    [attr.title]="cal !== null ? formatKcal(cal) + ' kcal el día anterior' : 'Sin diario de FatSecret el día anterior'"
+                  >
+                    {{ formatKcal(cal) }}
+                  </button>
+                }
+
+                <span class="font-display text-xs font-semibold tracking-wide text-soft uppercase">CH g/kg</span>
+                @for (s of visibleSessions(); track s.sessionId) {
+                  @let carb = s.nutrition?.previousDayCarbohydratePerKg ?? null;
+                  <button
+                    type="button"
+                    (click)="selectSession(s.sessionId)"
+                    [style.background-color]="carb !== null ? 'rgba(169, 138, 232, 0.26)' : null"
+                    [class]="carb !== null ? 'text-fg' : 'border border-dashed border-line bg-canvas/60 text-subtle'"
+                    [class.ring-2]="selectedSession()?.sessionId === s.sessionId"
+                    [class.ring-fg]="selectedSession()?.sessionId === s.sessionId"
+                    class="flex h-7 items-center justify-center rounded-md font-display text-xs font-semibold transition hover:ring-1 hover:ring-fg/80"
+                    [attr.title]="carb !== null ? formatOneDecimal(carb) + ' g/kg de carbos el día anterior' : 'Sin dato de carbohidratos el día anterior'"
+                  >
+                    {{ formatOneDecimal(carb) }}
+                  </button>
+                }
+
+                @if (hasVisibleProtein()) {
+                  <span class="font-display text-xs font-semibold tracking-wide text-soft uppercase">Prot 7d</span>
+                  @for (s of visibleSessions(); track s.sessionId) {
+                    @let prot = s.nutrition?.proteinPerKgLast7Days ?? null;
+                    <button
+                      type="button"
+                      (click)="selectSession(s.sessionId)"
+                      [style.background-color]="prot !== null ? proteinBg(prot) : null"
+                      [class]="prot !== null ? 'text-fg' : 'border border-dashed border-line bg-canvas/60 text-subtle'"
+                      [class.ring-2]="selectedSession()?.sessionId === s.sessionId"
+                      [class.ring-fg]="selectedSession()?.sessionId === s.sessionId"
+                      class="flex h-7 items-center justify-center rounded-md font-display text-xs font-semibold transition hover:ring-1 hover:ring-fg/80"
+                      [attr.title]="prot !== null ? formatOneDecimal(prot) + ' g/kg de proteína (últimos 7 días)' : 'Faltan días seguidos de diario para proteína 7d'"
+                    >
+                      {{ formatOneDecimal(prot) }}
+                    </button>
+                  }
+                }
+
+                <span></span>
+                @for (s of visibleSessions(); track s.sessionId) {
+                  <span class="text-center font-display text-[10.5px] text-subtle">{{ formatDate(s.startedAt) }}</span>
+                }
+              </div>
+            </div>
+            <p class="mt-2 text-xs text-subtle">
+              Las celdas con «—» son días sin registro en FatSecret.@if (!hasVisibleProtein()) { La proteína de 7 días aparece al registrar ≥ 4 días seguidos y tener peso corporal.}
+            </p>
+          }
+
+          <!-- Selected session detail card -->
+          @if (selectedSession(); as sel) {
+            <div class="mt-4 rounded-xl border border-line bg-canvas p-3.5 sm:p-4" aria-live="polite">
+              <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-line/70 pb-3">
+                <p class="text-sm font-semibold leading-snug text-fg">{{ sel.name }}</p>
+                <div class="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                  <span>{{ formatDate(sel.startedAt) }}</span>
+                  <span class="rounded-full border border-line bg-raised px-2 py-0.5 font-display text-xs font-semibold tracking-wide text-soft uppercase">
+                    Sem {{ sel.weekNumber }}
+                  </span>
+                  @if (sel.locationName) {
+                    <span class="rounded-full border border-line bg-raised px-2 py-0.5 text-[11px] font-medium text-muted">
+                      {{ sel.locationName }}
+                    </span>
+                  }
+                </div>
+              </div>
+
+              <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div class="rounded-lg border border-line/85 bg-surface px-2.5 py-2">
+                  <p class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                    <span class="h-2 w-2 rounded-full bg-accent"></span>
+                    Series
+                  </p>
+                  <p class="mt-0.5 font-display text-xl font-bold leading-none text-fg">{{ sel.totalSets }}</p>
+                </div>
+                <div class="rounded-lg border border-line/85 bg-surface px-2.5 py-2">
+                  <p class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                    <span class="h-2 w-2 rounded-full bg-warning"></span>
+                    RPE medio
+                  </p>
+                  <p class="mt-0.5 font-display text-xl font-bold leading-none text-warning">{{ formatOneDecimal(sel.averageRpe) }}</p>
+                </div>
+                <div class="rounded-lg border border-line/85 bg-surface px-2.5 py-2">
+                  <p class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                    <span class="h-2 w-2 rounded-full bg-[#3987e5]"></span>
+                    Sueño
+                  </p>
+                  <p class="mt-0.5 font-display text-xl font-bold leading-none text-[#7db4f5]">
+                    {{ sel.sleep }}<span class="text-xs font-medium text-subtle"> /10</span>
+                  </p>
+                </div>
+                <div class="rounded-lg border border-line/85 bg-surface px-2.5 py-2">
+                  <p class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                    <span class="h-2 w-2 rounded-full bg-[#d95926]"></span>
+                    Agujetas
+                  </p>
+                  <p class="mt-0.5 font-display text-xl font-bold leading-none" [class]="domsTextClass(sel.doms)">
+                    {{ sel.doms }}<span class="text-xs font-medium text-subtle"> /10</span>
+                  </p>
+                </div>
+                <div class="col-span-2 rounded-lg border border-line/85 bg-surface px-2.5 py-2 sm:col-span-1">
+                  <p class="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                    <span class="h-2 w-2 rounded-full bg-[#199e70]"></span>
+                    Motivación
+                  </p>
+                  <p class="mt-0.5 font-display text-xl font-bold leading-none text-[#4ad4a2]">
+                    {{ sel.motivation }}<span class="text-xs font-medium text-subtle"> /10</span>
+                  </p>
+                </div>
+              </div>
+
+              @if (hasSelectedNutrition() && sel.nutrition; as nut) {
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-xs text-muted">
+                  <span class="font-display text-xs font-semibold tracking-wider text-muted uppercase">Nutrición · FatSecret</span>
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-soft">
+                    @if (nut.previousDayCalories !== null) {
+                      <span>Día anterior: <strong class="font-display text-sm font-semibold text-fg">{{ formatKcal(nut.previousDayCalories) }} kcal</strong></span>
+                    }
+                    @if (nut.previousDayCarbohydratePerKg !== null) {
+                      <span>Carbos: <strong class="font-display text-sm font-semibold text-fg">{{ formatOneDecimal(nut.previousDayCarbohydratePerKg) }} g/kg</strong></span>
+                    }
+                    @if (nut.sameDayCalories !== null) {
+                      <span>Mismo día: <strong class="font-display text-sm font-semibold text-fg">{{ formatKcal(nut.sameDayCalories) }} kcal</strong></span>
+                    }
+                    @if (nut.proteinPerKgLast7Days !== null) {
+                      <span>Proteína 7d: <strong class="font-display text-sm font-semibold text-fg">{{ formatOneDecimal(nut.proteinPerKgLast7Days) }} g/kg</strong></span>
+                    }
+                  </div>
+                </div>
+              }
             </div>
           }
         </div>
-        }
-      </div>
-      @if (rowsReady()) {
-        @if (context() === 'nutrition') {
-          <p class="mt-3 text-xs text-subtle">De tu diario de FatSecret. La franja de proteína marca 1,6–2,2 g/kg. La relación se ve con semanas de datos, no con una sesión suelta.</p>
-        } @else {
-          <p class="mt-3 text-xs text-subtle">La relación se ve con semanas de datos, no con una sesión suelta.</p>
-        }
-      }
       }
     </article>
 

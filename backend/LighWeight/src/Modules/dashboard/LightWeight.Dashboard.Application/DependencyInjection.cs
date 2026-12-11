@@ -9,7 +9,7 @@ using LightWeight.Dashboard.Application.Projectors.UserProfile;
 using LightWeight.Dashboard.Application.Calculations.Training;
 using LightWeight.Dashboard.Application.Queries.Training.GetExerciseProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetExercisesProgress;
-using LightWeight.Dashboard.Application.Queries.Training.GetSessionsPerformance;
+using LightWeight.Dashboard.Application.Queries.Training.GetTrainingSessions;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingLocations;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingVolume;
 using LightWeight.shared.Contracts.Training;
@@ -61,7 +61,7 @@ public static class DependencyInjection
         services.AddScoped<IIntegrationEventHandler<TrainingSessionFinishedIntegrationEvent>, TrainingSessionProjector>();
         services.AddScoped<IIntegrationEventHandler<TrainingLocationRenamedIntegrationEvent>, TrainingLocationProjector>();
         services.AddScoped<IQueryHandler<GetTrainingVolumeQuery, List<WeeklyVolumePoint>>, GetTrainingVolumeQueryHandler>();
-        services.AddScoped<IQueryHandler<GetSessionsPerformanceQuery, List<SessionPerformanceResponse>>, GetSessionsPerformanceQueryHandler>();
+        services.AddScoped<IQueryHandler<GetTrainingSessionsQuery, List<TrainingSessionSummaryResponse>>, GetTrainingSessionsQueryHandler>();
         services.AddScoped<IQueryHandler<GetExercisesProgressQuery, List<ExerciseProgressSummary>>, GetExercisesProgressQueryHandler>();
         services.AddScoped<IQueryHandler<GetExerciseProgressQuery, ExerciseProgressResponse?>, GetExerciseProgressQueryHandler>();
         services.AddScoped<IQueryHandler<GetDashboardTrainingLocationsQuery, DashboardTrainingLocationsResponse>, GetDashboardTrainingLocationsQueryHandler>();

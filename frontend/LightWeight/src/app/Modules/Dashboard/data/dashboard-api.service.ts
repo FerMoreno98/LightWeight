@@ -57,19 +57,18 @@ export interface DashboardTrainingLocations {
 /** 'all' = every session, 'unassigned' = sessions without location, or a locationId GUID */
 export type LocationFilter = 'all' | 'unassigned' | string;
 
-/** A session with its performance against the previous time and the wellbeing it started with (1-10) */
-export interface SessionPerformance {
+/** A finished session with its workload (sets and average RPE), wellbeing (1-10) and surrounding nutrition */
+export interface TrainingSessionSummary {
     sessionId: string;
     name: string;
+    weekNumber: number;
     startedAt: string;
-    /** Average change in % against the previous time of its exercises; null if none could be compared */
-    performance: number | null;
-    comparedExercises: number;
+    totalSets: number;
+    /** Average RPE of the sets with RPE above zero; null when none has RPE */
+    averageRpe: number | null;
     motivation: number;
     sleep: number;
     doms: number;
-    /** Exercises left out of the average because their change is not plausible (over ±50 %): worth checking */
-    excluded: { exerciseName: string; change: number }[];
     /** What the user ate around the session (FatSecret diary); null without diary around it */
     nutrition: SessionNutrition | null;
     locationId?: string | null;
@@ -180,9 +179,9 @@ export class DashboardApiService {
         return this.http.get<WeeklyVolume[]>(`${this.baseUrl}/training/volume`);
     }
 
-    /** macrocycleId: only its sessions, compared only within it (null: the whole history) */
-    GetSessionsPerformance(macrocycleId: string | null = null): Observable<SessionPerformance[]> {
-        return this.http.get<SessionPerformance[]>(`${this.baseUrl}/training/sessions`, macrocycleId ? { params: { macrocycleId } } : {});
+    /** macrocycleId: only its sessions (null: the whole history) */
+    GetTrainingSessions(macrocycleId: string | null = null): Observable<TrainingSessionSummary[]> {
+        return this.http.get<TrainingSessionSummary[]>(`${this.baseUrl}/training/sessions`, macrocycleId ? { params: { macrocycleId } } : {});
     }
 
     /** Distinct locations present in finished sessions (including soft deleted ones that appear in history) */

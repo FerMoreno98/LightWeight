@@ -137,147 +137,57 @@ public class TrainingCalculationsTests
         Assert.Null(SetFatigue.Of(ExerciseHistory.Build(data.Sessions, data.Sets).Single()));
     }
 
-    // ---------------------------------------------------------------- SessionPerformance
+    // ---------------------------------------------------------------- SessionLoad
 
     [Fact]
-    public void SessionPerformance_ComparesTheFirstSetWithThePreviousTimeInTheSameZone()
+    public void SessionLoad_CountsEverySetAndAveragesRpeAcrossAllSetTypes()
+    {
+        // Arrange: planned, extra, body weight and technique sets all count toward workload and average RPE
+        var data = new TrainingData();
+        var session = data.Session(Monday);
+        data.Set(session, data.Bench, 100, 10, 8m);
+        data.Set(session, data.Bench, 100, 8, 9m, extra: true);
+        data.Set(session, data.Squat, 0, 10, 10m, bodyWeight: true);
+        data.Set(session, data.Bench, 80, 12, 9.5m, technique: "DropSet");
+        // Act
+        var point = Assert.Single(SessionLoad.Calculate(data.Sessions, data.Sets));
+        // Assert: (8 + 9 + 10 + 9.5) / 4 = 9.125 → 9.1
+        Assert.Equal((4, 9.1m), (point.TotalSets, point.AverageRpe));
+    }
+
+    [Fact]
+    public void SessionLoad_IgnoresZeroRpeFromAverage_ButStillCountsTheSet()
     {
         // Arrange
         var data = new TrainingData();
-        var first = data.Session(Monday);
-        data.Set(first, data.Bench, 100, 10, 8);                    // 140
-        var second = data.Session(Monday.AddDays(7));
-        data.Set(second, data.Bench, 100, 10, 7);                   // 143.3 → +2.4 %
-        data.Set(second, data.Bench, 100, 6, 10);                   // later sets don't count
-        data.Set(second, data.Squat, 120, 8, 8);                    // first time: not compared
-        var third = data.Session(Monday.AddDays(14));
-        data.Set(third, data.Bench, 120, 5, 8, planned: (3, 5));    // strength: no previous strength session
+        var mixed = data.Session(Monday);
+        data.Set(mixed, data.Bench, 100, 10, 8m);
+        data.Set(mixed, data.Bench, 100, 10, 0m);
+        var noRpe = data.Session(Monday.AddDays(2));
+        data.Set(noRpe, data.Squat, 100, 10, 0m);
+        var empty = data.Session(Monday.AddDays(4));
         // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
+        var points = SessionLoad.Calculate(data.Sessions, data.Sets);
         // Assert
-        Assert.Equal([null, 2.4m, null], points.Select(p => p.Performance));
-        Assert.Equal([0, 1, 0], points.Select(p => p.ComparedExercises));
+        Assert.Equal((2, 8m), (points[0].TotalSets, points[0].AverageRpe));
+        Assert.Equal((1, (decimal?)null), (points[1].TotalSets, points[1].AverageRpe));
+        Assert.Equal((0, (decimal?)null), (points[2].TotalSets, points[2].AverageRpe));
     }
 
     [Fact]
-    public void SessionPerformance_IsTheAverageOfItsExercises()
+    public void SessionLoad_OrdersSessionsFromOldest()
     {
         // Arrange
         var data = new TrainingData();
-        var first = data.Session(Monday);
-        data.Set(first, data.Bench, 100, 10, 8);   // 140
-        data.Set(first, data.Squat, 100, 10, 8);   // 140
-        var second = data.Session(Monday.AddDays(7));
-        data.Set(second, data.Bench, 100, 10, 7);  // 143.3 → +2.4 %
-        data.Set(second, data.Squat, 100, 8, 8);   // 133.3 → −4.8 %
+        var later = data.Session(Monday.AddDays(3), name: "Pull");
+        var earlier = data.Session(Monday, name: "Push");
+        data.Set(later, data.Squat, 100, 8, 9m);
+        data.Set(earlier, data.Bench, 100, 10, 7.5m);
         // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
-        // Assert: (2.4 − 4.8) / 2 = −1.2
-        Assert.Equal(-1.2m, points[1].Performance);
-        Assert.Equal(2, points[1].ComparedExercises);
-    }
-
-    [Fact]
-    public void SessionPerformance_LeavesImplausibleJumpsOutOfTheAverage_AndReportsThem()
-    {
-        // Arrange: the first bench press was registered with 25 kg (35 of 1RM) instead of 100
-        var data = new TrainingData();
-        var first = data.Session(Monday);
-        data.Set(first, data.Bench, 25, 10, 8);    // 35
-        data.Set(first, data.Squat, 100, 10, 8);   // 140
-        var second = data.Session(Monday.AddDays(7));
-        data.Set(second, data.Bench, 100, 10, 8);  // 140 → +300 %: excluded
-        data.Set(second, data.Squat, 100, 8, 8);   // 133.3 → −4.8 %
-        var third = data.Session(Monday.AddDays(14));
-        data.Set(third, data.Bench, 100, 10, 7);   // 143.3 against 140 → +2.4 %: the reference moved on
-        // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
+        var points = SessionLoad.Calculate(data.Sessions, data.Sets);
         // Assert
-        Assert.Equal((-4.8m, 1), (points[1].Performance, points[1].ComparedExercises));
-        Assert.Equal([new ExcludedComparison("Press banca", 300m)], points[1].Excluded);
-        Assert.Equal((2.4m, 1), (points[2].Performance, points[2].ComparedExercises));
-        Assert.Empty(points[2].Excluded);
-    }
-
-    [Theory]
-    [InlineData(150, true)]   // +50 %: still plausible
-    [InlineData(151, false)]  // +51 %: excluded
-    public void SessionPerformance_TheLimitIsFiftyPercent(int secondWeight, bool counted)
-    {
-        // Arrange: 100 → 150 kg with the same reps and RPE is exactly +50 %
-        var data = new TrainingData();
-        data.Set(data.Session(Monday), data.Bench, 100, 10, 8);
-        data.Set(data.Session(Monday.AddDays(7)), data.Bench, secondWeight, 10, 8);
-        // Act
-        var second = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets))[1];
-        // Assert
-        Assert.Equal(counted, second.Performance is not null);
-        Assert.Equal(counted ? 0 : 1, second.Excluded.Count);
-    }
-
-    [Fact]
-    public void SessionPerformance_TwiceAWeek_ComparesEachDayWithTheSameDayOfThePreviousWeek()
-    {
-        // Arrange: bench on Monday and Thursday, Thursday always weaker than Monday
-        var data = new TrainingData();
-        Guid previousWeek = Guid.CreateVersion7(), thisWeek = Guid.CreateVersion7();
-        data.Set(data.Session(Monday, previousWeek), data.Bench, 100, 10, 8);                     // 140
-        data.Set(data.Session(Monday.AddDays(3), previousWeek), data.Bench, 90, 10, 8);           // 126
-        data.Set(data.Session(Monday.AddDays(7), thisWeek), data.Bench, 100, 10, 7);              // 143.3 against 140 → +2.4 %
-        data.Set(data.Session(Monday.AddDays(10), thisWeek), data.Bench, 90, 10, 7);              // 129 against 126 → +2.4 %
-        // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
-        // Assert: Thursday is never compared with Monday (that would be −10 % and +2.4 % → −10 %)
-        Assert.Equal([null, null, 2.4m, 2.4m], points.Select(p => p.Performance));
-    }
-
-    [Fact]
-    public void SessionPerformance_AWeekWithoutThatTime_ComparesWithTheLastWeekThatHadIt()
-    {
-        // Arrange: twice, once (deload), twice
-        var data = new TrainingData();
-        Guid first = Guid.CreateVersion7(), deload = Guid.CreateVersion7(), third = Guid.CreateVersion7();
-        data.Set(data.Session(Monday, first), data.Bench, 100, 10, 8);                             // 140
-        data.Set(data.Session(Monday.AddDays(3), first), data.Bench, 90, 10, 8);                   // 126
-        data.Set(data.Session(Monday.AddDays(7), deload), data.Bench, 70, 10, 8);                  // 98 against 140 → −30 %
-        data.Set(data.Session(Monday.AddDays(14), third), data.Bench, 100, 10, 7);                 // 143.3 against 98 → +46.2 %
-        data.Set(data.Session(Monday.AddDays(17), third), data.Bench, 90, 10, 7);                  // 129 against 126 (2 weeks ago) → +2.4 %
-        // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
-        // Assert
-        Assert.Equal([null, null, -30m, 46.2m, 2.4m], points.Select(p => p.Performance));
-    }
-
-    [Fact]
-    public void SessionPerformance_ATimeThatCannotBeEstimated_StillCounts()
-    {
-        // Arrange: Monday's bench of this week is a drop set, so Thursday is still the 2nd time of the week
-        var data = new TrainingData();
-        Guid previousWeek = Guid.CreateVersion7(), thisWeek = Guid.CreateVersion7();
-        data.Set(data.Session(Monday, previousWeek), data.Bench, 100, 10, 8);                      // 140
-        data.Set(data.Session(Monday.AddDays(3), previousWeek), data.Bench, 90, 10, 8);            // 126
-        data.Set(data.Session(Monday.AddDays(7), thisWeek), data.Bench, 100, 10, 8, technique: "DropSet");
-        data.Set(data.Session(Monday.AddDays(10), thisWeek), data.Bench, 90, 10, 7);               // 129 against 126 → +2.4 %
-        // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
-        // Assert
-        Assert.Equal([null, null, null, 2.4m], points.Select(p => p.Performance));
-    }
-
-    [Fact]
-    public void SessionPerformance_TheTimesOfTheWeekAreCountedPerZone()
-    {
-        // Arrange: Monday heavy (strength) and Thursday in hypertrophy: each one is the 1st time of its zone
-        var data = new TrainingData();
-        Guid previousWeek = Guid.CreateVersion7(), thisWeek = Guid.CreateVersion7();
-        data.Set(data.Session(Monday, previousWeek), data.Bench, 120, 5, 8, planned: (3, 5));      // 148
-        data.Set(data.Session(Monday.AddDays(3), previousWeek), data.Bench, 100, 10, 8);           // 140
-        data.Set(data.Session(Monday.AddDays(7), thisWeek), data.Bench, 120, 5, 7, planned: (3, 5)); // 152 against 148 → +2.7 %
-        data.Set(data.Session(Monday.AddDays(10), thisWeek), data.Bench, 100, 10, 7);              // 143.3 against 140 → +2.4 %
-        // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
-        // Assert
-        Assert.Equal([null, null, 2.7m, 2.4m], points.Select(p => p.Performance));
+        Assert.Equal(["Push", "Pull"], points.Select(p => p.Session.Name));
+        Assert.Equal([7.5m, 9m], points.Select(p => p.AverageRpe));
     }
 
     // ---------------------------------------------------------------- Trend
@@ -305,21 +215,6 @@ public class TrainingCalculationsTests
     }
 
     // ---------------------------------------------------------------- Locations
-
-    [Fact]
-    public void SessionPerformance_NeverComparesAcrossDifferentLocations()
-    {
-        // Arrange: week 1 in Soria (100 kg → 140), week 2 in Madrid (80 kg → 112), week 3 back in Soria (100 kg @ RPE 7 → 143.3)
-        var data = new TrainingData();
-        Guid soria = Guid.CreateVersion7(), madrid = Guid.CreateVersion7();
-        data.Set(data.Session(Monday, locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 8);
-        data.Set(data.Session(Monday.AddDays(7), locationId: madrid, locationName: "Madrid"), data.Bench, 80, 10, 8);
-        data.Set(data.Session(Monday.AddDays(14), locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 7);
-        // Act
-        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
-        // Assert: Madrid has no previous Madrid session (null), Soria week 3 compares against Soria week 1 (+2.4 %), never against Madrid
-        Assert.Equal([null, null, 2.4m], points.Select(p => p.Performance));
-    }
 
     [Fact]
     public void Trend_ComparesOnlyWithinTheSameLocation()

@@ -2,7 +2,7 @@ using LightWeight.Dashboard.Application.Projections.Training;
 using LightWeight.Dashboard.Application.Projectors.Training;
 using LightWeight.Dashboard.Application.Queries.Training.GetExerciseProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetExercisesProgress;
-using LightWeight.Dashboard.Application.Queries.Training.GetSessionsPerformance;
+using LightWeight.Dashboard.Application.Queries.Training.GetTrainingSessions;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingLocations;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingVolume;
 using LightWeight.Dashboard.UnitTests.Fakes;
@@ -85,35 +85,40 @@ public class TrainingProjectionsTests
     }
 
     [Fact]
-    public async Task SessionsPerformance_ReturnsEverySessionWithItsWellbeing()
+    public async Task TrainingSessions_ReturnsEverySessionWithItsWorkloadAndWellbeing()
     {
         // Arrange
         var data = new TrainingData();
-        data.Set(data.Session(Monday, sleep: 8), data.Bench, 100, 10, 8);
-        data.Set(data.Session(Monday.AddDays(7), sleep: 4, doms: 8, motivation: 5), data.Bench, 100, 8, 8);  // 133.3 → −4.8 %
+        var first = data.Session(Monday, week: 1, sleep: 8);
+        data.Set(first, data.Bench, 100, 10, 8m);
+        var second = data.Session(Monday.AddDays(7), week: 2, sleep: 4, doms: 8, motivation: 5);
+        data.Set(second, data.Bench, 100, 8, 8.5m);
+        data.Set(second, data.Squat, 120, 6, 9.5m);
         // Act
-        var sessions = await new GetSessionsPerformanceQueryHandler(data.Store(), new InMemoryNutritionProjectionStore(), new InMemoryBodyMetricsProjectionStore()).HandleAsync(new GetSessionsPerformanceQuery(data.UserId));
+        var sessions = await new GetTrainingSessionsQueryHandler(data.Store(), new InMemoryNutritionProjectionStore(), new InMemoryBodyMetricsProjectionStore()).HandleAsync(new GetTrainingSessionsQuery(data.UserId));
         // Assert
         Assert.Equal(2, sessions.Count);
-        Assert.Null(sessions[0].Performance);
-        Assert.Equal((-4.8m, 1, 5, 4, 8), (sessions[1].Performance, sessions[1].ComparedExercises, sessions[1].Motivation, sessions[1].Sleep, sessions[1].Doms));
+        Assert.Equal((1, 1, 8m, 8), (sessions[0].WeekNumber, sessions[0].TotalSets, sessions[0].AverageRpe, sessions[0].Sleep));
+        Assert.Equal((2, 2, 9m, 5, 4, 8), (sessions[1].WeekNumber, sessions[1].TotalSets, sessions[1].AverageRpe, sessions[1].Motivation, sessions[1].Sleep, sessions[1].Doms));
     }
 
     [Fact]
-    public async Task SessionsPerformance_OfAMacrocycle_OnlyItsSessions_ComparedWithinIt()
+    public async Task TrainingSessions_OfAMacrocycle_ReturnsOnlyItsSessions()
     {
-        // Arrange: the first bench of the current macrocycle comes after one of the previous macrocycle
+        // Arrange
         var data = new TrainingData();
         Guid previous = Guid.CreateVersion7(), current = Guid.CreateVersion7();
-        data.Set(data.Session(Monday, macrocycleId: previous), data.Bench, 100, 10, 8);                // 140
-        data.Set(data.Session(Monday.AddDays(7), macrocycleId: current), data.Bench, 100, 10, 7);      // 143.3
-        data.Set(data.Session(Monday.AddDays(14), macrocycleId: current), data.Bench, 100, 8, 8);      // 133.3
+        data.Set(data.Session(Monday, macrocycleId: previous, name: "Push"), data.Bench, 100, 10, 8m);
+        data.Set(data.Session(Monday.AddDays(7), macrocycleId: current, name: "Base A"), data.Bench, 100, 10, 7m);
+        data.Set(data.Session(Monday.AddDays(14), macrocycleId: current, name: "Base B"), data.Bench, 100, 8, 8m);
+        var handler = new GetTrainingSessionsQueryHandler(data.Store(), new InMemoryNutritionProjectionStore(), new InMemoryBodyMetricsProjectionStore());
         // Act
-        var all = await new GetSessionsPerformanceQueryHandler(data.Store(), new InMemoryNutritionProjectionStore(), new InMemoryBodyMetricsProjectionStore()).HandleAsync(new GetSessionsPerformanceQuery(data.UserId));
-        var inMacrocycle = await new GetSessionsPerformanceQueryHandler(data.Store(), new InMemoryNutritionProjectionStore(), new InMemoryBodyMetricsProjectionStore()).HandleAsync(new GetSessionsPerformanceQuery(data.UserId, current));
-        // Assert: in the history the first session of the macrocycle is compared with the previous one; within it, it has nothing to compare with
-        Assert.Equal([null, 2.4m, -7m], all.Select(s => s.Performance));
-        Assert.Equal([null, -7m], inMacrocycle.Select(s => s.Performance));
+        var all = await handler.HandleAsync(new GetTrainingSessionsQuery(data.UserId));
+        var inMacrocycle = await handler.HandleAsync(new GetTrainingSessionsQuery(data.UserId, current));
+        // Assert
+        Assert.Equal(["Push", "Base A", "Base B"], all.Select(s => s.Name));
+        Assert.Equal(["Base A", "Base B"], inMacrocycle.Select(s => s.Name));
+        Assert.Equal([7m, 8m], inMacrocycle.Select(s => s.AverageRpe));
     }
 
     [Fact]
