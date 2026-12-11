@@ -128,6 +128,8 @@ Training charts:
   * **Weekly volume** per muscle group (chips, up to 4) as stacked bars: the height is the total of the selected groups, shown in the tooltip.
   * **Recalcular**: commented out in the template. Sessions finished before the event existed need one call to `POST /rebuild` to reach the charts.
 * **Progreso** (`/progress`, in the Entrenamiento menu):
+  * **Estado de tu fuerza** card above the list (reacting to the exercises, marks and location filters): segmented summary bar (`↑ Suben` ≥ +2 %, `= Estables` ±2 %, `↓ A vigilar` ≤ −2 %) plus two clickable columns (*Mayores subidas* and *A vigilar*) linking straight to `/progress/:exerciseId`; collapses to a compact hint with a shortcut to historical marks when no exercise has a comparison yet in the active macrocycle.
+  * Quick trend filter chips (`Todos`, `↑ Suben`, `↓ A vigilar`, `Sin comparación`) combinable with the search bar.
   * The list of exercises: search, last session, current estimated 1RM, trend with arrow and number.
   * Two independent filters, "Macrociclo actual / Histórico" (both on the macrocycle by default, kept while the app is open): **Ejercicios** (which ones are listed) and **Marcas** (sessions, 1RM, trend and the detail). So the exercises of the current macrocycle can be seen with their historical marks. The active macrocycle comes from `GET /api/training/microcycle/current`; without one, both show the history.
   * **`/progress/:exerciseId`**: estimated 1RM (with area) and best weight, points only on hover except the hollow ones (less precise; the tooltip shows the wellbeing of the session), performance lost between sets by zone (1ª→2ª / 1ª→última), and the last 10 sessions as a table.

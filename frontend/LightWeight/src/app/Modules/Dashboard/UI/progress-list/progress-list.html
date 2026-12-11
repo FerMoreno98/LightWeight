@@ -3,44 +3,305 @@
     <h1 class="font-display uppercase leading-none text-3xl font-bold text-fg">Progreso</h1>
     <p class="mt-1 text-sm text-muted">Tus ejercicios, del último que has entrenado al más antiguo. Entra en uno para ver su evolución.</p>
 
-    <div class="mt-6 space-y-2">
-      <app-scope-toggle
-        label="Ejercicios"
-        [value]="store.exercisesScope()"
-        [disabled]="!store.hasMacrocycle()"
-        (changed)="store.SetExercisesScope($event)"
-      />
-      <app-scope-toggle
-        label="Marcas"
-        [value]="store.marksScope()"
-        [disabled]="!store.hasMacrocycle()"
-        (changed)="store.SetMarksScope($event)"
-      />
-      <app-location-filter
-        [locations]="store.availableLocations().locations"
-        [hasUnassigned]="store.availableLocations().hasUnassigned"
-        [value]="store.locationFilter()"
-        (changed)="store.SetLocationFilter($event)"
-      />
-      @if (store.listLoaded() && !store.hasMacrocycle()) {
-        <p class="text-xs text-subtle">No tienes un macrociclo activo: se muestra todo el histórico.</p>
+    <!-- Unified compact scope & location bar -->
+    <div class="mt-5 flex flex-col gap-2.5 rounded-xl border border-line bg-surface/70 px-3.5 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
+      <div class="flex items-center justify-between gap-2.5 sm:justify-start">
+        <span class="text-[11px] font-semibold tracking-wider text-subtle uppercase">Ejercicios</span>
+        <div class="inline-flex gap-0.5 rounded-lg border border-line bg-canvas p-0.5" role="group" aria-label="Ejercicios: periodo">
+          <button
+            type="button"
+            (click)="store.SetExercisesScope('macrocycle')"
+            [disabled]="!store.hasMacrocycle()"
+            [attr.aria-pressed]="store.exercisesScope() === 'macrocycle'"
+            class="rounded-md px-2.5 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-40"
+            [class]="store.exercisesScope() === 'macrocycle' ? 'bg-raised font-semibold text-fg ring-1 ring-inset ring-line-strong' : 'font-medium text-muted hover:text-fg'"
+          >Macrociclo</button>
+          <button
+            type="button"
+            (click)="store.SetExercisesScope('history')"
+            [disabled]="!store.hasMacrocycle()"
+            [attr.aria-pressed]="store.exercisesScope() === 'history'"
+            class="rounded-md px-2.5 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-40"
+            [class]="store.exercisesScope() === 'history' ? 'bg-raised font-semibold text-fg ring-1 ring-inset ring-line-strong' : 'font-medium text-muted hover:text-fg'"
+          >Histórico</button>
+        </div>
+      </div>
+
+      <span class="hidden h-5 w-px bg-line sm:block" aria-hidden="true"></span>
+
+      <div class="flex items-center justify-between gap-2.5 sm:justify-start">
+        <span class="text-[11px] font-semibold tracking-wider text-subtle uppercase">Marcas</span>
+        <div class="inline-flex gap-0.5 rounded-lg border border-line bg-canvas p-0.5" role="group" aria-label="Marcas: periodo">
+          <button
+            type="button"
+            (click)="store.SetMarksScope('macrocycle')"
+            [disabled]="!store.hasMacrocycle()"
+            [attr.aria-pressed]="store.marksScope() === 'macrocycle'"
+            class="rounded-md px-2.5 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-40"
+            [class]="store.marksScope() === 'macrocycle' ? 'bg-raised font-semibold text-fg ring-1 ring-inset ring-line-strong' : 'font-medium text-muted hover:text-fg'"
+          >Macrociclo</button>
+          <button
+            type="button"
+            (click)="store.SetMarksScope('history')"
+            [disabled]="!store.hasMacrocycle()"
+            [attr.aria-pressed]="store.marksScope() === 'history'"
+            class="rounded-md px-2.5 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-40"
+            [class]="store.marksScope() === 'history' ? 'bg-raised font-semibold text-fg ring-1 ring-inset ring-line-strong' : 'font-medium text-muted hover:text-fg'"
+          >Histórico</button>
+        </div>
+      </div>
+
+      @if (store.hasMultipleLocations()) {
+        <span class="hidden h-5 w-px bg-line sm:block" aria-hidden="true"></span>
+
+        <div class="flex flex-wrap items-center justify-between gap-2.5 sm:justify-start">
+          <span class="text-[11px] font-semibold tracking-wider text-subtle uppercase">Ubicación</span>
+          <div class="inline-flex flex-wrap gap-0.5 rounded-lg border border-line bg-canvas p-0.5" role="group" aria-label="Filtrar por ubicación">
+            <button
+              type="button"
+              (click)="store.SetLocationFilter('all')"
+              [attr.aria-pressed]="store.locationFilter() === 'all'"
+              class="rounded-md px-2.5 py-1 text-xs transition"
+              [class]="store.locationFilter() === 'all' ? 'bg-raised font-semibold text-fg ring-1 ring-inset ring-line-strong' : 'font-medium text-muted hover:text-fg'"
+            >Todas</button>
+            @for (loc of store.availableLocations().locations; track loc.id) {
+              <button
+                type="button"
+                (click)="store.SetLocationFilter(loc.id)"
+                [attr.aria-pressed]="store.locationFilter() === loc.id"
+                class="rounded-md px-2.5 py-1 text-xs transition"
+                [class]="store.locationFilter() === loc.id ? 'bg-raised font-semibold text-fg ring-1 ring-inset ring-line-strong' : 'font-medium text-muted hover:text-fg'"
+              >{{ loc.name }}</button>
+            }
+            @if (store.availableLocations().hasUnassigned) {
+              <button
+                type="button"
+                (click)="store.SetLocationFilter('unassigned')"
+                [attr.aria-pressed]="store.locationFilter() === 'unassigned'"
+                class="rounded-md px-2.5 py-1 text-xs transition"
+                [class]="store.locationFilter() === 'unassigned' ? 'bg-raised font-semibold text-fg ring-1 ring-inset ring-line-strong' : 'font-medium text-muted hover:text-fg'"
+              >Sin ubicación</button>
+            }
+          </div>
+        </div>
       }
     </div>
+    @if (store.listLoaded() && !store.hasMacrocycle()) {
+      <p class="mt-2 text-xs text-subtle">No tienes un macrociclo activo: se muestra todo el histórico.</p>
+    }
 
-    <input
-      type="search"
-      [value]="search()"
-      (input)="search.set($any($event.target).value)"
-      placeholder="Buscar ejercicio…"
-      aria-label="Buscar ejercicio"
-      class="mt-4 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-fg placeholder-subtle outline-none focus:border-accent"
-    />
+    <!-- Strength status snapshot (Option D) -->
+    @if (store.listLoaded() && store.exercises().length > 0) {
+      <section aria-label="Estado de tu fuerza" class="mt-4 rounded-xl border border-line bg-surface p-4 shadow-lg shadow-black/20 sm:p-5">
+        @if (comparedExercises().length === 0) {
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line bg-canvas/40 px-3.5 py-3 text-xs text-muted">
+            <span>
+              <strong class="font-semibold text-fg">Estado de tu fuerza:</strong>
+              aparecerá cuando repitas un ejercicio en la misma zona de repeticiones{{ store.marksScope() === 'macrocycle' ? ' dentro de este macrociclo' : '' }}.
+            </span>
+            @if (store.marksScope() === 'macrocycle') {
+              <button
+                type="button"
+                (click)="store.SetMarksScope('history')"
+                class="shrink-0 font-semibold text-accent hover:underline"
+              >
+                Usar marcas del histórico →
+              </button>
+            }
+          </div>
+        } @else {
+          <header class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold text-fg">Estado de tu fuerza</h2>
+                <span class="badge badge-accent">
+                  {{ upExercises().length }} de {{ comparedExercises().length }} suben
+                </span>
+              </div>
+              <p class="mt-0.5 text-xs text-subtle">
+                Mejor 1RM estimado frente a la sesión anterior en la misma zona y ubicación (estable ±2 %).
+              </p>
+            </div>
+          </header>
+
+          <!-- Segmented status bar -->
+          <div class="mt-3">
+            <div class="mb-1.5 flex items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-accent">
+                ↑ {{ upExercises().length }} {{ upExercises().length === 1 ? 'sube' : 'suben' }}
+              </span>
+              <span class="text-muted">
+                = {{ stableExercises().length }} {{ stableExercises().length === 1 ? 'estable' : 'estables' }}
+              </span>
+              <span class="font-semibold text-danger">
+                ↓ {{ downExercises().length }} {{ downExercises().length === 1 ? 'baja' : 'bajan' }}
+              </span>
+            </div>
+            <div
+              class="flex h-2.5 gap-0.5 overflow-hidden rounded-full border border-line bg-canvas p-0.5"
+              role="img"
+              [attr.aria-label]="upExercises().length + ' suben, ' + stableExercises().length + ' estables, ' + downExercises().length + ' bajan'"
+            >
+              @if (upExercises().length > 0) {
+                <div class="h-full rounded-full bg-accent" [style.width.%]="upPercent()"></div>
+              }
+              @if (stableExercises().length > 0) {
+                <div class="h-full rounded-full bg-line-strong" [style.width.%]="stablePercent()"></div>
+              }
+              @if (downExercises().length > 0) {
+                <div class="h-full rounded-full bg-danger" [style.width.%]="downPercent()"></div>
+              }
+            </div>
+          </div>
+
+          <!-- Top movers & watch list -->
+          <div class="mt-3.5 grid gap-3 sm:grid-cols-2">
+            <div class="rounded-lg border border-line bg-canvas p-3">
+              <div class="mb-2 flex items-center justify-between font-display text-xs font-semibold tracking-wider text-muted uppercase">
+                <span>Mayores subidas</span>
+                <span class="text-info">1RM est.</span>
+              </div>
+              @if (topUp().length > 0) {
+                <div class="divide-y divide-line/50">
+                  @for (ex of topUp(); track ex.exerciseId) {
+                    <a
+                      [routerLink]="['/progress', ex.exerciseId]"
+                      class="-mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-1.5 transition hover:bg-raised"
+                    >
+                      <div class="min-w-0">
+                        <p class="truncate text-xs font-medium text-fg">{{ ex.name }}</p>
+                        <p class="text-[11px] text-subtle">
+                          {{ daysAgo(ex.lastPerformedAt) }}@if (ex.lastEstimatedOneRepMax !== null) { · {{ oneRepMax(ex.lastEstimatedOneRepMax) }}}
+                        </p>
+                      </div>
+                      <span class="shrink-0 font-display text-base font-semibold text-accent tabular-nums">
+                        {{ signedPercent(ex.trend!) }}
+                      </span>
+                    </a>
+                  }
+                </div>
+              } @else {
+                <p class="py-2 text-xs text-subtle">Ningún ejercicio supera el +2 % todavía.</p>
+              }
+            </div>
+
+            <div class="rounded-lg border border-line bg-canvas p-3">
+              <div class="mb-2 flex items-center justify-between font-display text-xs font-semibold tracking-wider text-muted uppercase">
+                <span>A vigilar</span>
+                <span class="text-danger">≤ −2 %</span>
+              </div>
+              @if (topDown().length > 0) {
+                <div class="divide-y divide-line/50">
+                  @for (ex of topDown(); track ex.exerciseId) {
+                    <a
+                      [routerLink]="['/progress', ex.exerciseId]"
+                      class="-mx-1.5 flex items-center justify-between gap-2 rounded-md px-1.5 py-1.5 transition hover:bg-raised"
+                    >
+                      <div class="min-w-0">
+                        <p class="truncate text-xs font-medium text-fg">{{ ex.name }}</p>
+                        <p class="text-[11px] text-subtle">
+                          {{ daysAgo(ex.lastPerformedAt) }}@if (ex.lastEstimatedOneRepMax !== null) { · {{ oneRepMax(ex.lastEstimatedOneRepMax) }}}
+                        </p>
+                      </div>
+                      <span class="shrink-0 font-display text-base font-semibold text-danger tabular-nums">
+                        {{ signedPercent(ex.trend!) }}
+                      </span>
+                    </a>
+                  }
+                </div>
+                @if (downExercises().length > topDown().length) {
+                  <button
+                    type="button"
+                    (click)="setTrendFilter('down')"
+                    class="mt-2 text-xs font-semibold text-danger hover:underline"
+                  >
+                    Ver los {{ downExercises().length }} en la lista →
+                  </button>
+                }
+              } @else {
+                <p class="py-2 text-xs text-accent">Ningún ejercicio en retroceso.</p>
+              }
+            </div>
+          </div>
+        }
+      </section>
+    }
+
+    <!-- Unified search + segmented trend toolbar -->
+    <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div class="relative flex-1">
+        <svg
+          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-subtle"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          aria-hidden="true"
+        >
+          <circle cx="9" cy="9" r="6" />
+          <path d="m14 14 4 4" stroke-linecap="round" />
+        </svg>
+        <input
+          type="search"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+          placeholder="Buscar ejercicio…"
+          aria-label="Buscar ejercicio"
+          class="h-10 w-full rounded-lg border border-line bg-canvas pr-3 pl-9 text-sm text-fg placeholder-subtle outline-none transition focus:border-accent"
+        />
+      </div>
+
+      @if (store.listLoaded() && store.exercises().length > 0) {
+        <div
+          class="grid shrink-0 grid-cols-4 gap-0.5 rounded-lg border border-line bg-surface p-1 sm:inline-flex"
+          role="group"
+          aria-label="Filtrar por tendencia"
+        >
+          <button
+            type="button"
+            (click)="setTrendFilter('all')"
+            [attr.aria-pressed]="trendFilter() === 'all'"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold whitespace-nowrap transition"
+            [class]="trendFilter() === 'all' ? 'bg-raised text-fg' : 'text-muted hover:text-fg'"
+          >
+            Todos <span class="font-display text-[13px] opacity-80">{{ store.exercises().length }}</span>
+          </button>
+          <button
+            type="button"
+            (click)="setTrendFilter('up')"
+            [attr.aria-pressed]="trendFilter() === 'up'"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold whitespace-nowrap transition"
+            [class]="trendFilter() === 'up' ? 'bg-accent/15 text-accent' : 'text-muted hover:text-fg'"
+          >
+            Suben <span class="font-display text-[13px] opacity-80">{{ upExercises().length }}</span>
+          </button>
+          <button
+            type="button"
+            (click)="setTrendFilter('down')"
+            [attr.aria-pressed]="trendFilter() === 'down'"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold whitespace-nowrap transition"
+            [class]="trendFilter() === 'down' ? 'bg-danger/15 text-danger' : 'text-muted hover:text-fg'"
+          >
+            Vigilar <span class="font-display text-[13px] opacity-80">{{ downExercises().length }}</span>
+          </button>
+          <button
+            type="button"
+            (click)="setTrendFilter('none')"
+            [attr.aria-pressed]="trendFilter() === 'none'"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold whitespace-nowrap transition"
+            [class]="trendFilter() === 'none' ? 'bg-raised text-fg' : 'text-muted hover:text-fg'"
+          >
+            Sin dato <span class="font-display text-[13px] opacity-80">{{ withoutTrendCount() }}</span>
+          </button>
+        </div>
+      }
+    </div>
 
     @if (store.error(); as error) {
       <p class="mt-4 rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{{ error }}</p>
     }
 
-    <div class="mt-4 space-y-2">
+    <div class="mt-3 space-y-2">
       @if (!store.listLoaded()) {
         @if (store.loading()) {
           @for (i of [1, 2, 3, 4]; track i) {
@@ -94,7 +355,14 @@
             </div>
           </a>
         } @empty {
-          <p class="py-8 text-center text-sm text-muted">Ningún ejercicio coincide con «{{ search() }}».</p>
+          <div class="py-8 text-center text-sm text-muted">
+            @if (search().trim()) {
+              Ningún ejercicio coincide con «{{ search() }}».
+            } @else {
+              Ningún ejercicio entra en este filtro.
+              <button type="button" (click)="setTrendFilter('all')" class="ml-1 font-medium text-accent hover:underline">Ver todos</button>
+            }
+          </div>
         }
       }
     </div>
