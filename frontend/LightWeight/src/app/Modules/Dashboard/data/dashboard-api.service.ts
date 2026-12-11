@@ -43,6 +43,20 @@ export interface WeeklyVolume {
     setsByMuscle: Record<string, number>;
 }
 
+/** Distinct training location present in finished sessions */
+export interface TrainingLocationOption {
+    id: string;
+    name: string;
+}
+
+export interface DashboardTrainingLocations {
+    locations: TrainingLocationOption[];
+    hasUnassigned: boolean;
+}
+
+/** 'all' = every session, 'unassigned' = sessions without location, or a locationId GUID */
+export type LocationFilter = 'all' | 'unassigned' | string;
+
 /** A session with its performance against the previous time and the wellbeing it started with (1-10) */
 export interface SessionPerformance {
     sessionId: string;
@@ -58,6 +72,8 @@ export interface SessionPerformance {
     excluded: { exerciseName: string; change: number }[];
     /** What the user ate around the session (FatSecret diary); null without diary around it */
     nutrition: SessionNutrition | null;
+    locationId?: string | null;
+    locationName?: string | null;
 }
 
 /** Each value is null when that day has no diary (or there is no body weight for the g/kg) */
@@ -104,8 +120,10 @@ export interface ExerciseSummary {
     sessions: number;
     /** Best estimated 1RM of the last session that has one; null for body weight exercises */
     lastEstimatedOneRepMax: number | null;
-    /** Change in % against the previous session in the same zone; null if there is none */
+    /** Change in % against the previous session in the same zone and location; null if there is none */
     trend: number | null;
+    lastLocationId?: string | null;
+    lastLocationName?: string | null;
 }
 
 export interface ExerciseProgress {
@@ -122,6 +140,8 @@ export interface ExerciseProgress {
         motivation: number;
         sleep: number;
         doms: number;
+        locationId?: string | null;
+        locationName?: string | null;
     }[];
     fatigue: { performedAt: string; zone: RepZone; firstToSecond: number; firstToLast: number }[];
     recentSessions: {
@@ -129,7 +149,11 @@ export interface ExerciseProgress {
         sessionName: string;
         zone: RepZone;
         sets: { order: number; weight: number; repetitions: number; rpe: number; isBodyWeight: boolean; technique: string | null }[];
+        locationId?: string | null;
+        locationName?: string | null;
     }[];
+    locations?: TrainingLocationOption[];
+    hasUnassignedLocation?: boolean;
 }
 
 /** Read side of the dashboard: projections built from the events of the other modules */
@@ -161,24 +185,36 @@ export class DashboardApiService {
         return this.http.get<SessionPerformance[]>(`${this.baseUrl}/training/sessions`, macrocycleId ? { params: { macrocycleId } } : {});
     }
 
+    /** Distinct locations present in finished sessions (including soft deleted ones that appear in history) */
+    GetTrainingLocations(macrocycleId: string | null = null): Observable<DashboardTrainingLocations> {
+        return this.http.get<DashboardTrainingLocations>(`${this.baseUrl}/training/locations`, macrocycleId ? { params: { macrocycleId } } : {});
+    }
+
     /**
      * The exercises the user has performed, from the most recently trained
      * @param exercisesMacrocycleId only the exercises performed in this macrocycle (null: all of them)
      * @param marksMacrocycleId sessions, 1RM and trend of this macrocycle only (null: the whole history)
+     * @param location marks of a specific location, unassigned only, or all
      */
-    GetExercises(exercisesMacrocycleId: string | null, marksMacrocycleId: string | null): Observable<ExerciseSummary[]> {
+    GetExercises(exercisesMacrocycleId: string | null, marksMacrocycleId: string | null, location: LocationFilter = 'all'): Observable<ExerciseSummary[]> {
         let params = new HttpParams();
         if (exercisesMacrocycleId) params = params.set('exercisesMacrocycleId', exercisesMacrocycleId);
         if (marksMacrocycleId) params = params.set('marksMacrocycleId', marksMacrocycleId);
+        if (location === 'unassigned') params = params.set('unassignedLocation', 'true');
+        else if (location !== 'all') params = params.set('locationId', location);
         return this.http.get<ExerciseSummary[]>(`${this.baseUrl}/training/exercises`, { params });
     }
 
     /**
      * History of one exercise; 404 if the user never performed it
      * @param macrocycleId only the sessions of this macrocycle (null: the whole history); empty lists when it has none
+     * @param location only sessions at this location, unassigned only, or all
      */
-    GetExerciseProgress(exerciseId: string, macrocycleId: string | null): Observable<ExerciseProgress> {
-        const params = macrocycleId ? new HttpParams().set('macrocycleId', macrocycleId) : undefined;
+    GetExerciseProgress(exerciseId: string, macrocycleId: string | null, location: LocationFilter = 'all'): Observable<ExerciseProgress> {
+        let params = new HttpParams();
+        if (macrocycleId) params = params.set('macrocycleId', macrocycleId);
+        if (location === 'unassigned') params = params.set('unassignedLocation', 'true');
+        else if (location !== 'all') params = params.set('locationId', location);
         return this.http.get<ExerciseProgress>(`${this.baseUrl}/training/exercises/${exerciseId}`, { params });
     }
 

@@ -22,7 +22,7 @@ All of them are keyed by the `MeasurementId` of bodymetrics and indexed by `(Use
 
 | Projection | Table | Fed by | Content |
 |---|---|---|---|
-| `TrainingSessionProjection` | `dashboard_TrainingSessions` | `training.session.finished.v1` | Cycle ids (`MacrocycleId`, `MesocycleId`, `MicrocycleId`), `WeekNumber`, `Name`, `StartedAt`, `FinishedAt`, and the wellbeing it started with (`Motivation`, `Sleep`, `Doms`, 1-10) |
+| `TrainingSessionProjection` | `dashboard_TrainingSessions` | `training.session.finished.v1`, `training.location.renamed.v1` | Cycle ids (`MacrocycleId`, `MesocycleId`, `MicrocycleId`), `WeekNumber`, `Name`, `StartedAt`, `FinishedAt`, optional `LocationId`/`LocationName`, and the wellbeing it started with (`Motivation`, `Sleep`, `Doms`, 1-10) |
 | `TrainingSetProjection` | `dashboard_TrainingSets` | `training.session.finished.v1` | Each set: `Order`, exercise, `Repetitions`, `Weight`, `Rpe`, `IsBodyWeight`, `Technique`, `IsPlanned`, `ExerciseMuscleGroups` (text[]) and, from its planned set, `PlannedMuscleGroups` (text[]) and `PlannedMinReps`/`PlannedMaxReps` (null for an extra set) |
 
 Keyed by the ids of training; sessions indexed by `(UserId, StartedAt)`, sets by `(UserId, ExerciseId)` and `SessionId`. Storing the cycle ids makes the future macrocycle/mesocycle filter a plain `WHERE`.
@@ -65,6 +65,7 @@ Calculations are done **when reading**, not stored as projections: the volumes a
 | `bodymetrics.skinfolds.recorded.v1` | BodyMetrics | Upsert the skinfolds and their summatory |
 | `bodymetrics.skinfolds.deleted.v1` | BodyMetrics | Delete the skinfolds |
 | `training.session.finished.v1` | Training | Upsert the session and replace its sets (no duplicates if it arrives twice) |
+| `training.location.renamed.v1` | Training | Update `LocationName` on every session of that user at that location |
 | `nutrition.day.recorded.v1` | Nutrition | Upsert the day by `DiaryDayId` |
 | `nutrition.day.deleted.v1` | Nutrition | Delete the day (nothing if it does not exist) |
 
@@ -101,10 +102,11 @@ All endpoints require authentication and work on the projections of the authenti
 | `GET` | `/bodymetrics/perimeters` | — | `[{ measuredAt, neck, …, leftCalf }]` — whole history, null if not measured |
 | `GET` | `/bodymetrics/skinfolds` | — | `[{ measuredAt, abdominal, …, calf, summatory, fatPercentage }]` — whole history, summatory only with the six; fatPercentage also needs the sex of the user |
 | `GET` | `/training/volume` | — | `[{ microcycleId, weekNumber, startedAt, setsByMuscle: { "Chest": 12, … } }]` |
-| `GET` | `/training/sessions` | — | `[{ sessionId, name, startedAt, performance (% or null), comparedExercises, motivation, sleep, doms, excluded, nutrition }]`; `nutrition` = `{ previousDayCalories, previousDayCarbohydratePerKg, sameDayCalories, proteinPerKgLast7Days }` (each null without diary or weight) or null |
+| `GET` | `/training/sessions` | `?macrocycleId=` (optional) | `[{ sessionId, name, startedAt, performance (% or null), comparedExercises, motivation, sleep, doms, excluded, nutrition, locationId, locationName }]`; `nutrition` = `{ previousDayCalories, previousDayCarbohydratePerKg, sameDayCalories, proteinPerKgLast7Days }` (each null without diary or weight) or null |
+| `GET` | `/training/locations` | `?macrocycleId=` (optional) | `{ locations: [{ id, name }], hasUnassigned }` — distinct locations present in finished sessions (including soft deleted ones) |
 | `GET` | `/nutrition/weekly` | — | `{ averageCalories, recentCalories, weeks: [{ weekStart, calories, daysLogged, proteinPerKg }] }` — whole history of the diary, from the oldest |
-| `GET` | `/training/exercises` | `?exercisesMacrocycleId=` (only the exercises performed in it), `?marksMacrocycleId=` (sessions, 1RM and trend with its sessions only; 0 / null when it has none). Independent, both optional | `[{ exerciseId, name, lastPerformedAt, sessions, lastEstimatedOneRepMax, trend }]`, from the most recently trained (`lastPerformedAt` always from the whole history) |
-| `GET` | `/training/exercises/{exerciseId}` | `?macrocycleId=` (only its sessions; empty lists when there are none) | `{ name, progression[…], fatigue[{ performedAt, zone, firstToSecond, firstToLast }], recentSessions[…] }`; **404** if the user never performed it (same answer for an id that does not exist, so other users' data cannot be probed) |
+| `GET` | `/training/exercises` | `?exercisesMacrocycleId=` (only the exercises performed in it), `?marksMacrocycleId=` (sessions, 1RM and trend with its sessions only; 0 / null when it has none), `?locationId=` / `?unassignedLocation=true` (marks of that location only). Independent, all optional | `[{ exerciseId, name, lastPerformedAt, sessions, lastEstimatedOneRepMax, trend, lastLocationId, lastLocationName }]`, from the most recently trained (`lastPerformedAt` always from the whole history) |
+| `GET` | `/training/exercises/{exerciseId}` | `?macrocycleId=`, `?locationId=` / `?unassignedLocation=true` (only matching sessions; empty lists when there are none) | `{ name, progression[…], fatigue[{ performedAt, zone, firstToSecond, firstToLast }], recentSessions[…], locations, hasUnassignedLocation }`; **404** if the user never performed it (same answer for an id that does not exist, so other users' data cannot be probed) |
 
 ## Frontend
 

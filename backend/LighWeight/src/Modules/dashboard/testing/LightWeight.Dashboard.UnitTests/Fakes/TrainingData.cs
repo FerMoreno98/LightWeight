@@ -14,7 +14,7 @@ internal sealed class TrainingData
     public List<TrainingSessionProjection> Sessions { get; } = [];
     public List<TrainingSetProjection> Sets { get; } = [];
 
-    public TrainingSessionProjection Session(DateTime startedAt, Guid? microcycleId = null, Guid? macrocycleId = null, int week = 1, string name = "Torso A", int motivation = 7, int sleep = 7, int doms = 3)
+    public TrainingSessionProjection Session(DateTime startedAt, Guid? microcycleId = null, Guid? macrocycleId = null, int week = 1, string name = "Torso A", int motivation = 7, int sleep = 7, int doms = 3, Guid? locationId = null, string? locationName = null)
     {
         var session = new TrainingSessionProjection
         {
@@ -29,7 +29,9 @@ internal sealed class TrainingData
             FinishedAt = startedAt.AddHours(1),
             Motivation = motivation,
             Sleep = sleep,
-            Doms = doms
+            Doms = doms,
+            LocationId = locationId,
+            LocationName = locationName
         };
         Sessions.Add(session);
         return session;

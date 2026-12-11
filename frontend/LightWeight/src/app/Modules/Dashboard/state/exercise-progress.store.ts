@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { DashboardApiService, ExerciseProgress, ExerciseSummary } from '../data/dashboard-api.service';
+import { DashboardApiService, DashboardTrainingLocations, ExerciseProgress, ExerciseSummary, LocationFilter } from '../data/dashboard-api.service';
 import { TrainingApiService } from '../../Training/data/training-api.service';
 
 /** What a filter of Progreso covers: the current macrocycle or the whole history */
@@ -27,6 +27,8 @@ export class ExerciseProgressStore {
     private _macrocycleId = signal<string | null>(null);
     private _exercisesScope = signal<ProgressScope>('macrocycle');
     private _marksScope = signal<ProgressScope>('macrocycle');
+    private _locationFilter = signal<LocationFilter>('all');
+    private _availableLocations = signal<DashboardTrainingLocations>({ locations: [], hasUnassigned: false });
     /** Only the answer of the last request is shown, so changing a filter quickly never leaves stale data */
     private listRequest = 0;
     private detailRequest = 0;
@@ -38,6 +40,12 @@ export class ExerciseProgressStore {
     /** The opened exercise has never been performed by the user */
     notFound = this._notFound.asReadonly();
     error = this._error.asReadonly();
+    locationFilter = this._locationFilter.asReadonly();
+    availableLocations = this._availableLocations.asReadonly();
+    hasMultipleLocations = computed(() => {
+        const { locations, hasUnassigned } = this._availableLocations();
+        return locations.length > 1 || (locations.length === 1 && hasUnassigned);
+    });
     hasMacrocycle = computed(() => this._macrocycleId() !== null);
     /** The scope chosen; without an active macrocycle it is always the history */
     exercisesScope = computed<ProgressScope>(() => this.hasMacrocycle() ? this._exercisesScope() : 'history');
@@ -56,6 +64,14 @@ export class ExerciseProgressStore {
     SetMarksScope(scope: ProgressScope, openedExerciseId?: string) {
         if (scope === this.marksScope()) return;
         this._marksScope.set(scope);
+        if (openedExerciseId) this.FetchExercise(openedExerciseId);
+        else this.FetchExercises();
+    }
+
+    /** Filters marks by location ('all', 'unassigned', or a locationId). Shared between the list and the detail */
+    SetLocationFilter(filter: LocationFilter, openedExerciseId?: string) {
+        if (filter === this._locationFilter()) return;
+        this._locationFilter.set(filter);
         if (openedExerciseId) this.FetchExercise(openedExerciseId);
         else this.FetchExercises();
     }
@@ -87,9 +103,25 @@ export class ExerciseProgressStore {
         this._error.set(null);
         this._loading.set(true);
         try {
-            const exercises = await firstValueFrom(this.api.GetExercises(this.exercisesMacrocycleId(), this.marksMacrocycleId()));
+            const [available, exercises] = await Promise.all([
+                firstValueFrom(this.api.GetTrainingLocations(this.marksMacrocycleId())),
+                firstValueFrom(this.api.GetExercises(this.exercisesMacrocycleId(), this.marksMacrocycleId(), this._locationFilter())),
+            ]);
             if (request !== this.listRequest) return false;
-            this._exercises.set(exercises);
+            this._availableLocations.set(available);
+            // If the selected location does not exist in this scope (e.g. switched to a macrocycle without unassigned sessions), fall back to 'all'
+            const currentFilter = this._locationFilter();
+            const stillValid = currentFilter === 'all'
+                || (currentFilter === 'unassigned' && available.hasUnassigned)
+                || available.locations.some(l => l.id === currentFilter);
+            if (!stillValid) {
+                this._locationFilter.set('all');
+                const allExercises = await firstValueFrom(this.api.GetExercises(this.exercisesMacrocycleId(), this.marksMacrocycleId(), 'all'));
+                if (request !== this.listRequest) return false;
+                this._exercises.set(allExercises);
+            } else {
+                this._exercises.set(exercises);
+            }
             this._listLoaded.set(true);
             return true;
         } catch {
@@ -107,7 +139,7 @@ export class ExerciseProgressStore {
         this._detail.set(null);
         this._loading.set(true);
         try {
-            const detail = await firstValueFrom(this.api.GetExerciseProgress(exerciseId, this.marksMacrocycleId()));
+            const detail = await firstValueFrom(this.api.GetExerciseProgress(exerciseId, this.marksMacrocycleId(), this._locationFilter()));
             if (request !== this.detailRequest) return false;
             this._detail.set(detail);
             return true;

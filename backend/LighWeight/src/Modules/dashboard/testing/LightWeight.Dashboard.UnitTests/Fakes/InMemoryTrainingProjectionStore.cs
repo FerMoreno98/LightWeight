@@ -18,6 +18,13 @@ internal sealed class InMemoryTrainingProjectionStore : ITrainingProjectionStore
         return Task.CompletedTask;
     }
 
+    public Task RenameLocationAsync(Guid userId, Guid locationId, string newName, CancellationToken ct = default)
+    {
+        foreach (var session in Sessions.Values.Where(s => s.UserId == userId && s.LocationId == locationId))
+            session.LocationName = newName;
+        return Task.CompletedTask;
+    }
+
     public Task ClearUserAsync(Guid userId, CancellationToken ct = default)
     {
         foreach (var id in Sets.Values.Where(s => s.UserId == userId).Select(s => s.SetId).ToList()) Sets.Remove(id);

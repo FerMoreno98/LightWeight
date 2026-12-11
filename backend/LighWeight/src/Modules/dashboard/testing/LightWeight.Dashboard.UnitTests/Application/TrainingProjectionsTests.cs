@@ -1,7 +1,9 @@
+using LightWeight.Dashboard.Application.Projections.Training;
 using LightWeight.Dashboard.Application.Projectors.Training;
 using LightWeight.Dashboard.Application.Queries.Training.GetExerciseProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetExercisesProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetSessionsPerformance;
+using LightWeight.Dashboard.Application.Queries.Training.GetTrainingLocations;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingVolume;
 using LightWeight.Dashboard.UnitTests.Fakes;
 using LightWeight.shared.Contracts.Training;
@@ -220,5 +222,104 @@ public class TrainingProjectionsTests
         var progress = await new GetExerciseProgressQueryHandler(data.Store()).HandleAsync(new GetExerciseProgressQuery(Guid.CreateVersion7(), data.Bench));
         // Assert
         Assert.Null(progress);
+    }
+
+    // ---------------------------------------------------------------- Locations
+
+    [Fact]
+    public async Task SessionFinished_WithLocation_StoresLocationOnProjection()
+    {
+        var store = new InMemoryTrainingProjectionStore();
+        Guid sessionId = Guid.CreateVersion7(), userId = Guid.CreateVersion7(), locationId = Guid.CreateVersion7();
+        var @event = new TrainingSessionFinishedIntegrationEvent(
+            sessionId, userId, Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), 1, "Push A",
+            Monday, Monday.AddHours(1), 8, 7, 3, [Set(Guid.CreateVersion7(), 1, 10)], Monday.AddHours(1),
+            locationId, "Soria");
+
+        await new TrainingSessionProjector(store).HandleAsync(@event);
+
+        var session = Assert.Single(store.Sessions.Values);
+        Assert.Equal(locationId, session.LocationId);
+        Assert.Equal("Soria", session.LocationName);
+    }
+
+    [Fact]
+    public async Task LocationRenamed_UpdatesOnlyMatchingUserAndLocation()
+    {
+        var store = new InMemoryTrainingProjectionStore();
+        Guid userId = Guid.CreateVersion7(), otherUserId = Guid.CreateVersion7(), soriaId = Guid.CreateVersion7(), madridId = Guid.CreateVersion7();
+        var soria1 = new TrainingSessionProjection { SessionId = Guid.CreateVersion7(), UserId = userId, LocationId = soriaId, LocationName = "Soria", StartedAt = Monday };
+        var madrid1 = new TrainingSessionProjection { SessionId = Guid.CreateVersion7(), UserId = userId, LocationId = madridId, LocationName = "Madrid", StartedAt = Monday.AddDays(1) };
+        var otherUserSession = new TrainingSessionProjection { SessionId = Guid.CreateVersion7(), UserId = otherUserId, LocationId = soriaId, LocationName = "Soria", StartedAt = Monday };
+        store.Sessions[soria1.SessionId] = soria1;
+        store.Sessions[madrid1.SessionId] = madrid1;
+        store.Sessions[otherUserSession.SessionId] = otherUserSession;
+
+        await new TrainingLocationProjector(store).HandleAsync(
+            new TrainingLocationRenamedIntegrationEvent(soriaId, userId, "Soria Centro", Monday.AddDays(5)));
+
+        Assert.Equal("Soria Centro", store.Sessions[soria1.SessionId].LocationName);
+        Assert.Equal("Madrid", store.Sessions[madrid1.SessionId].LocationName);
+        Assert.Equal("Soria", store.Sessions[otherUserSession.SessionId].LocationName);
+    }
+
+    [Fact]
+    public async Task ExerciseProgress_FilteredByLocation_FiltersPointsButKeepsAllAvailableLocations()
+    {
+        var data = new TrainingData();
+        Guid soria = Guid.CreateVersion7(), madrid = Guid.CreateVersion7();
+        data.Set(data.Session(Monday, locationId: null, locationName: null), data.Bench, 90, 10, 8);
+        data.Set(data.Session(Monday.AddDays(7), locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 8);
+        data.Set(data.Session(Monday.AddDays(14), locationId: madrid, locationName: "Madrid"), data.Bench, 80, 10, 8);
+        var handler = new GetExerciseProgressQueryHandler(data.Store());
+
+        var soriaOnly = await handler.HandleAsync(new GetExerciseProgressQuery(data.UserId, data.Bench, LocationId: soria));
+        var unassignedOnly = await handler.HandleAsync(new GetExerciseProgressQuery(data.UserId, data.Bench, UnassignedLocation: true));
+
+        Assert.Equal([140m], soriaOnly!.Progression.Select(p => p.EstimatedOneRepMax));
+        Assert.Equal("Soria", Assert.Single(soriaOnly.RecentSessions).LocationName);
+        Assert.Equal(["Madrid", "Soria"], soriaOnly.Locations!.Select(l => l.Name));
+        Assert.True(soriaOnly.HasUnassignedLocation);
+
+        Assert.Equal([126m], unassignedOnly!.Progression.Select(p => p.EstimatedOneRepMax));
+        Assert.Null(Assert.Single(unassignedOnly.RecentSessions).LocationId);
+        Assert.Equal(2, unassignedOnly.Locations!.Count);
+    }
+
+    [Fact]
+    public async Task ExercisesProgress_FilteredByLocation_ComputesMarksOnlyForThatLocation()
+    {
+        var data = new TrainingData();
+        Guid soria = Guid.CreateVersion7(), madrid = Guid.CreateVersion7();
+        data.Set(data.Session(Monday, locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 8);              // 140
+        data.Set(data.Session(Monday.AddDays(7), locationId: madrid, locationName: "Madrid"), data.Bench, 80, 10, 8); // 112
+        var handler = new GetExercisesProgressQueryHandler(data.Store());
+
+        var all = await handler.HandleAsync(new GetExercisesProgressQuery(data.UserId));
+        var soriaOnly = await handler.HandleAsync(new GetExercisesProgressQuery(data.UserId, LocationId: soria));
+
+        Assert.Equal((2, 112m, "Madrid"), (all[0].Sessions, all[0].LastEstimatedOneRepMax, all[0].LastLocationName));
+        Assert.Equal((1, 140m, "Soria"), (soriaOnly[0].Sessions, soriaOnly[0].LastEstimatedOneRepMax, soriaOnly[0].LastLocationName));
+    }
+
+    [Fact]
+    public async Task DashboardTrainingLocations_ReturnsDistinctSortedLocationsAndUnassignedFlag()
+    {
+        var data = new TrainingData();
+        Guid macro1 = Guid.CreateVersion7(), macro2 = Guid.CreateVersion7();
+        Guid soria = Guid.CreateVersion7(), madrid = Guid.CreateVersion7();
+        data.Session(Monday, macrocycleId: macro1, locationId: null, locationName: null);
+        data.Session(Monday.AddDays(7), macrocycleId: macro2, locationId: soria, locationName: "Soria");
+        data.Session(Monday.AddDays(14), macrocycleId: macro2, locationId: madrid, locationName: "Madrid");
+        data.Session(Monday.AddDays(21), macrocycleId: macro2, locationId: soria, locationName: "Soria");
+        var handler = new GetDashboardTrainingLocationsQueryHandler(data.Store());
+
+        var all = await handler.HandleAsync(new GetDashboardTrainingLocationsQuery(data.UserId));
+        var inMacro2 = await handler.HandleAsync(new GetDashboardTrainingLocationsQuery(data.UserId, macro2));
+
+        Assert.Equal(["Madrid", "Soria"], all.Locations.Select(l => l.Name));
+        Assert.True(all.HasUnassigned);
+        Assert.Equal(["Madrid", "Soria"], inMacro2.Locations.Select(l => l.Name));
+        Assert.False(inMacro2.HasUnassigned);
     }
 }

@@ -65,7 +65,9 @@ public sealed class GetSessionsPerformanceQueryHandler : IQueryHandler<GetSessio
                 p.Session.Sleep,
                 p.Session.Doms,
                 p.Excluded.ToList(),
-                NutritionOf(p.Session)
+                NutritionOf(p.Session),
+                p.Session.LocationId,
+                p.Session.LocationName
             ))
             .ToList();
     }

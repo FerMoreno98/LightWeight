@@ -25,5 +25,7 @@ public sealed record SessionPerformanceResponse
     int Sleep,
     int Doms,
     List<ExcludedComparison> Excluded,
-    SessionNutrition? Nutrition
+    SessionNutrition? Nutrition,
+    Guid? LocationId = null,
+    string? LocationName = null
 );

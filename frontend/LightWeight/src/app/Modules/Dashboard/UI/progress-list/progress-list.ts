@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ExerciseProgressStore } from '../../state/exercise-progress.store';
 import { formatValue } from '../time-chart-options';
 import { ScopeToggle } from '../scope-toggle/scope-toggle';
+import { LocationFilterBar } from '../location-filter/location-filter';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const kg = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -11,7 +12,7 @@ const kg = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFra
 @Component({
     selector: 'app-progress-list',
     standalone: true,
-    imports: [RouterLink, ScopeToggle],
+    imports: [RouterLink, ScopeToggle, LocationFilterBar],
     templateUrl: './progress-list.html',
 })
 export class ProgressList implements OnInit {

@@ -303,4 +303,37 @@ public class TrainingCalculationsTests
         // Act & Assert
         Assert.Null(ExerciseHistory.Trend(ExerciseHistory.Build(data.Sessions, data.Sets)));
     }
+
+    // ---------------------------------------------------------------- Locations
+
+    [Fact]
+    public void SessionPerformance_NeverComparesAcrossDifferentLocations()
+    {
+        // Arrange: week 1 in Soria (100 kg → 140), week 2 in Madrid (80 kg → 112), week 3 back in Soria (100 kg @ RPE 7 → 143.3)
+        var data = new TrainingData();
+        Guid soria = Guid.CreateVersion7(), madrid = Guid.CreateVersion7();
+        data.Set(data.Session(Monday, locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 8);
+        data.Set(data.Session(Monday.AddDays(7), locationId: madrid, locationName: "Madrid"), data.Bench, 80, 10, 8);
+        data.Set(data.Session(Monday.AddDays(14), locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 7);
+        // Act
+        var points = SessionPerformance.Calculate(data.Sessions, ExerciseHistory.Build(data.Sessions, data.Sets));
+        // Assert: Madrid has no previous Madrid session (null), Soria week 3 compares against Soria week 1 (+2.4 %), never against Madrid
+        Assert.Equal([null, null, 2.4m], points.Select(p => p.Performance));
+    }
+
+    [Fact]
+    public void Trend_ComparesOnlyWithinTheSameLocation()
+    {
+        // Arrange: Soria (140), then Madrid (112), then Soria (143.3)
+        var data = new TrainingData();
+        Guid soria = Guid.CreateVersion7(), madrid = Guid.CreateVersion7();
+        data.Set(data.Session(Monday, locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 8);
+        data.Set(data.Session(Monday.AddDays(7), locationId: madrid, locationName: "Madrid"), data.Bench, 80, 10, 8);
+        // First time in Madrid → no trend yet
+        Assert.Null(ExerciseHistory.Trend(ExerciseHistory.Build(data.Sessions, data.Sets)));
+
+        // Back in Soria → compared with previous Soria (+2.4 %)
+        data.Set(data.Session(Monday.AddDays(14), locationId: soria, locationName: "Soria"), data.Bench, 100, 10, 7);
+        Assert.Equal(2.4m, ExerciseHistory.Trend(ExerciseHistory.Build(data.Sessions, data.Sets)));
+    }
 }

@@ -16,6 +16,12 @@
         [disabled]="!store.hasMacrocycle()"
         (changed)="store.SetMarksScope($event)"
       />
+      <app-location-filter
+        [locations]="store.availableLocations().locations"
+        [hasUnassigned]="store.availableLocations().hasUnassigned"
+        [value]="store.locationFilter()"
+        (changed)="store.SetLocationFilter($event)"
+      />
       @if (store.listLoaded() && !store.hasMacrocycle()) {
         <p class="text-xs text-subtle">No tienes un macrociclo activo: se muestra todo el histórico.</p>
       }
@@ -68,14 +74,19 @@
             <div class="shrink-0 text-right">
               @if (exercise.sessions === 0) {
                 <p class="text-sm text-muted">sin marcas</p>
-                <p class="text-xs text-subtle">en este macrociclo</p>
+                <p class="text-xs text-subtle">{{ store.locationFilter() !== 'all' ? 'en esta ubicación' : 'en este macrociclo' }}</p>
               } @else if (exercise.lastEstimatedOneRepMax !== null) {
                 <p class="text-sm text-fg">1RM est. <span class="font-semibold tabular-nums">{{ oneRepMax(exercise.lastEstimatedOneRepMax) }}</span></p>
-                @if (exercise.trend !== null) {
-                  <p class="text-xs font-medium tabular-nums" [class]="trendClass(exercise.trend)">{{ trend(exercise.trend) }}</p>
-                } @else {
-                  <p class="text-xs text-subtle">sin comparación</p>
-                }
+                <p class="text-xs font-medium tabular-nums">
+                  @if (exercise.trend !== null) {
+                    <span [class]="trendClass(exercise.trend)">{{ trend(exercise.trend) }}</span>
+                  } @else {
+                    <span class="font-normal text-subtle">sin comparación</span>
+                  }
+                  @if (store.locationFilter() === 'all' && store.hasMultipleLocations() && exercise.lastLocationName) {
+                    <span class="font-normal text-subtle"> · {{ exercise.lastLocationName }}</span>
+                  }
+                </p>
               } @else {
                 <p class="text-sm text-muted">peso corporal</p>
                 <p class="text-xs text-subtle">—</p>

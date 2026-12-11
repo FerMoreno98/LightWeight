@@ -26,15 +26,21 @@ public sealed class GetExercisesProgressQueryHandler : IQueryHandler<GetExercise
             .Select(exercise =>
             {
                 ExerciseInSession last = exercise.Last();
-                var marks = ExerciseHistory.InMacrocycle(exercise, query.MarksMacrocycleId);
+                var marks = ExerciseHistory.InLocation(
+                    ExerciseHistory.InMacrocycle(exercise, query.MarksMacrocycleId),
+                    query.LocationId,
+                    query.UnassignedLocation);
+                ExerciseInSession? lastWithBest = marks.LastOrDefault(e => e.Best is not null);
                 return new ExerciseProgressSummary
                 (
                     exercise.Key,
                     last.ExerciseName,
                     last.Session.StartedAt,
                     marks.Count,
-                    marks.LastOrDefault(e => e.Best is not null)?.Best!.Value,
-                    ExerciseHistory.Trend(marks)
+                    lastWithBest?.Best!.Value,
+                    ExerciseHistory.Trend(marks),
+                    lastWithBest?.Session.LocationId,
+                    lastWithBest?.Session.LocationName
                 );
             })
             .OrderByDescending(e => e.LastPerformedAt)

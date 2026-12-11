@@ -12,32 +12,80 @@
       </div>
     } @else if (store.detail(); as detail) {
       <h1 class="font-display uppercase leading-none text-3xl font-bold text-fg">{{ detail.name }}</h1>
-      <app-scope-toggle
-        label="Marcas"
-        [value]="store.marksScope()"
-        [disabled]="!store.hasMacrocycle()"
-        (changed)="changeMarksScope($event)"
-      />
+      <div class="space-y-2">
+        <app-scope-toggle
+          label="Marcas"
+          [value]="store.marksScope()"
+          [disabled]="!store.hasMacrocycle()"
+          (changed)="changeMarksScope($event)"
+        />
+        <app-location-filter
+          [locations]="locations()"
+          [hasUnassigned]="hasUnassigned()"
+          [value]="store.locationFilter()"
+          [showDots]="true"
+          (changed)="changeLocationFilter($event)"
+        />
+      </div>
 
       @if (detail.recentSessions.length === 0) {
         <div class="rounded-xl border border-dashed border-line bg-canvas/40 px-6 py-12 text-center text-sm text-muted">
-          No has hecho este ejercicio en el macrociclo actual.
-          <button type="button" (click)="changeMarksScope('history')" class="ml-1 font-medium text-accent hover:underline">Ver el histórico</button>
+          @if (store.locationFilter() !== 'all') {
+            No has hecho este ejercicio en {{ selectedLocationLabel() ?? 'esta ubicación' }}{{ store.marksScope() === 'macrocycle' ? ' en el macrociclo actual' : '' }}.
+            <button type="button" (click)="changeLocationFilter('all')" class="ml-1 font-medium text-accent hover:underline">Ver todas las ubicaciones</button>
+          } @else {
+            No has hecho este ejercicio en el macrociclo actual.
+            <button type="button" (click)="changeMarksScope('history')" class="ml-1 font-medium text-accent hover:underline">Ver el histórico</button>
+          }
         </div>
       } @else {
 
       <!-- Estimated 1RM and best weight -->
       <article class="rounded-xl border border-line bg-surface p-5 shadow-lg shadow-black/20">
-        <header class="mb-4">
-          <h2 class="text-lg font-semibold text-fg">1RM estimado y mejor peso</h2>
-          <p class="mt-1 text-xs text-subtle">
-            1RM estimado con la fórmula de Epley contando las repeticiones en reserva (RIR = 10 − RPE). Al pasar por una sesión verás cómo llegabas.
-          </p>
+        <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            @if (isMultiLocationAllView()) {
+              <h2 class="text-lg font-semibold text-fg">
+                {{ progressionMetric() === 'e1rm' ? '1RM estimado por ubicación' : 'Mejor peso por ubicación' }}
+              </h2>
+              <p class="mt-1 text-xs text-subtle">
+                Cada gimnasio mantiene su propia curva para no mezclar barras o poleas distintas. Selecciona una ubicación arriba para ver 1RM y mejor peso juntos.
+              </p>
+            } @else {
+              <h2 class="text-lg font-semibold text-fg">
+                1RM estimado y mejor peso{{ selectedLocationLabel() ? ' · ' + selectedLocationLabel() : '' }}
+              </h2>
+              <p class="mt-1 text-xs text-subtle">
+                1RM estimado con la fórmula de Epley contando las repeticiones en reserva (RIR = 10 − RPE). Al pasar por una sesión verás cómo llegabas.
+              </p>
+            }
+          </div>
+          @if (isMultiLocationAllView()) {
+            <div class="flex gap-1 rounded-xl border border-line bg-canvas/60 p-1" role="group" aria-label="Métrica de evolución">
+              <button
+                type="button"
+                (click)="progressionMetric.set('e1rm')"
+                [attr.aria-pressed]="progressionMetric() === 'e1rm'"
+                class="rounded-lg px-3 py-1 text-xs font-medium transition"
+                [class]="progressionMetric() === 'e1rm' ? 'bg-accent text-accent-ink' : 'text-soft hover:bg-surface'"
+              >1RM estimado</button>
+              <button
+                type="button"
+                (click)="progressionMetric.set('bestWeight')"
+                [attr.aria-pressed]="progressionMetric() === 'bestWeight'"
+                class="rounded-lg px-3 py-1 text-xs font-medium transition"
+                [class]="progressionMetric() === 'bestWeight' ? 'bg-accent text-accent-ink' : 'text-soft hover:bg-surface'"
+              >Mejor peso</button>
+            </div>
+          }
         </header>
         @if (progressionSeries().length > 0) {
           <app-line-chart [series]="progressionSeries()" unit="kg" ariaLabel="1RM estimado y mejor peso de cada sesión" />
+          @if (hasUnassignedInChart()) {
+            <p class="mt-3 text-xs text-subtle">Las sesiones sin ubicación aparecen en línea discontinua y no se conectan con ningún gimnasio.</p>
+          }
           @if (hasLowPrecision()) {
-            <p class="mt-3 text-xs text-subtle">Los puntos huecos son estimaciones menos precisas: series de más de 15 repeticiones contando las de reserva.</p>
+            <p class="mt-2 text-xs text-subtle">Los puntos huecos son estimaciones menos precisas: series de más de 15 repeticiones contando las de reserva.</p>
           }
         } @else {
           <p class="rounded-xl border border-dashed border-line bg-canvas/40 px-4 py-6 text-center text-sm text-muted">
@@ -85,8 +133,19 @@
         <ul class="divide-y divide-line/60">
           @for (session of detail.recentSessions; track session.performedAt) {
             <li class="py-3 first:pt-0 last:pb-0">
-              <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <p class="text-sm font-medium text-fg">{{ session.sessionName }} <span class="font-normal text-muted">· {{ date(session.performedAt) }}</span></p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="flex flex-wrap items-center gap-2 text-sm font-medium text-fg">
+                  <span>{{ session.sessionName }} <span class="font-normal text-muted">· {{ date(session.performedAt) }}</span></span>
+                  @if (hasMultipleLocations() || session.locationName) {
+                    <span
+                      class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                      [class]="session.locationId ? 'border-line bg-raised text-soft' : 'border-dashed border-line bg-raised/60 text-subtle'"
+                    >
+                      <span class="h-1.5 w-1.5 rounded-full" [style.background-color]="locationDotColor(session.locationId)"></span>
+                      {{ session.locationName ?? 'Sin ubicación' }}
+                    </span>
+                  }
+                </p>
                 <span class="text-xs text-subtle">{{ zone(session.zone) }}</span>
               </div>
               <ol class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-soft">

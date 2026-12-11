@@ -10,6 +10,7 @@ using LightWeight.Dashboard.Application.Calculations.Training;
 using LightWeight.Dashboard.Application.Queries.Training.GetExerciseProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetExercisesProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetSessionsPerformance;
+using LightWeight.Dashboard.Application.Queries.Training.GetTrainingLocations;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingVolume;
 using LightWeight.shared.Mediator;
 using Microsoft.AspNetCore.Builder;
@@ -33,6 +34,7 @@ public static class DashboardModule
         // Training: volume and session performance (home) and progress per exercise (Progreso)
         group.MapGet("/training/volume", GetTrainingVolume);
         group.MapGet("/training/sessions", GetSessionsPerformance);
+        group.MapGet("/training/locations", GetTrainingLocations);
         group.MapGet("/training/exercises", GetExercisesProgress);
         group.MapGet("/training/exercises/{exerciseId:guid}", GetExerciseProgress);
 
@@ -104,22 +106,34 @@ public static class DashboardModule
         return TypedResults.Ok(sessions);
     }
 
+    /// <param name="macrocycleId">Only the locations used in this macrocycle (absent: the whole history)</param>
+    private static async Task<IResult> GetTrainingLocations(Guid? macrocycleId, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        var locations = await mediator.QueryAsync<GetDashboardTrainingLocationsQuery, DashboardTrainingLocationsResponse>(
+            new GetDashboardTrainingLocationsQuery(UserId(httpContext), macrocycleId), ct);
+        return TypedResults.Ok(locations);
+    }
+
     /// <param name="exercisesMacrocycleId">Only the exercises performed in this macrocycle (absent: all of them)</param>
     /// <param name="marksMacrocycleId">Marks computed only with this macrocycle (absent: the whole history)</param>
-    private static async Task<IResult> GetExercisesProgress(Guid? exercisesMacrocycleId, Guid? marksMacrocycleId, IMediator mediator,
-        HttpContext httpContext, CancellationToken ct)
+    /// <param name="locationId">Marks computed only with sessions at this location</param>
+    /// <param name="unassignedLocation">When true, marks computed only with sessions without location</param>
+    private static async Task<IResult> GetExercisesProgress(Guid? exercisesMacrocycleId, Guid? marksMacrocycleId, Guid? locationId,
+        bool? unassignedLocation, IMediator mediator, HttpContext httpContext, CancellationToken ct)
     {
         var exercises = await mediator.QueryAsync<GetExercisesProgressQuery, List<ExerciseProgressSummary>>(
-            new GetExercisesProgressQuery(UserId(httpContext), exercisesMacrocycleId, marksMacrocycleId), ct);
+            new GetExercisesProgressQuery(UserId(httpContext), exercisesMacrocycleId, marksMacrocycleId, locationId, unassignedLocation ?? false), ct);
         return TypedResults.Ok(exercises);
     }
 
     /// <param name="macrocycleId">Only the sessions of this macrocycle (absent: the whole history)</param>
-    private static async Task<IResult> GetExerciseProgress(Guid exerciseId, Guid? macrocycleId, IMediator mediator, HttpContext httpContext,
-        CancellationToken ct)
+    /// <param name="locationId">Only the sessions at this location</param>
+    /// <param name="unassignedLocation">When true, only the sessions without location</param>
+    private static async Task<IResult> GetExerciseProgress(Guid exerciseId, Guid? macrocycleId, Guid? locationId, bool? unassignedLocation,
+        IMediator mediator, HttpContext httpContext, CancellationToken ct)
     {
         var progress = await mediator.QueryAsync<GetExerciseProgressQuery, ExerciseProgressResponse?>(
-            new GetExerciseProgressQuery(UserId(httpContext), exerciseId, macrocycleId), ct);
+            new GetExerciseProgressQuery(UserId(httpContext), exerciseId, macrocycleId, locationId, unassignedLocation ?? false), ct);
         // Not performed by this user (or not existing): the same answer, so no ids of other users can be probed
         return progress is null ? TypedResults.NotFound() : TypedResults.Ok(progress);
     }

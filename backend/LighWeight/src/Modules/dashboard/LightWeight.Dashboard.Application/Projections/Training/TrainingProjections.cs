@@ -19,6 +19,8 @@ public sealed class TrainingSessionProjection
     public int Motivation { get; set; }
     public int Sleep { get; set; }
     public int Doms { get; set; }
+    public Guid? LocationId { get; set; }
+    public string? LocationName { get; set; }
 }
 
 /// <summary>A set performed in a session: what was done and what had been planned for it</summary>

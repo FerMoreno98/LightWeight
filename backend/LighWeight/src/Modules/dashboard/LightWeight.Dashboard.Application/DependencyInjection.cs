@@ -10,6 +10,7 @@ using LightWeight.Dashboard.Application.Calculations.Training;
 using LightWeight.Dashboard.Application.Queries.Training.GetExerciseProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetExercisesProgress;
 using LightWeight.Dashboard.Application.Queries.Training.GetSessionsPerformance;
+using LightWeight.Dashboard.Application.Queries.Training.GetTrainingLocations;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingVolume;
 using LightWeight.shared.Contracts.Training;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetPerimetersEvolution;
@@ -56,12 +57,14 @@ public static class DependencyInjection
         // UserProfile: the sex, for the fat percentage of the skinfolds
         services.AddScoped<IIntegrationEventHandler<ProfileRecordedIntegrationEvent>, UserProfileProjector>();
 
-        // Training: projector of the finished sessions and the queries of the charts
+        // Training: projectors of finished sessions / location renames and the queries of the charts
         services.AddScoped<IIntegrationEventHandler<TrainingSessionFinishedIntegrationEvent>, TrainingSessionProjector>();
+        services.AddScoped<IIntegrationEventHandler<TrainingLocationRenamedIntegrationEvent>, TrainingLocationProjector>();
         services.AddScoped<IQueryHandler<GetTrainingVolumeQuery, List<WeeklyVolumePoint>>, GetTrainingVolumeQueryHandler>();
         services.AddScoped<IQueryHandler<GetSessionsPerformanceQuery, List<SessionPerformanceResponse>>, GetSessionsPerformanceQueryHandler>();
         services.AddScoped<IQueryHandler<GetExercisesProgressQuery, List<ExerciseProgressSummary>>, GetExercisesProgressQueryHandler>();
         services.AddScoped<IQueryHandler<GetExerciseProgressQuery, ExerciseProgressResponse?>, GetExerciseProgressQueryHandler>();
+        services.AddScoped<IQueryHandler<GetDashboardTrainingLocationsQuery, DashboardTrainingLocationsResponse>, GetDashboardTrainingLocationsQueryHandler>();
 
         // Nutrition: the daily totals of the FatSecret diary, read next to the sessions and the weight
         services.AddScoped<IIntegrationEventHandler<DiaryDayRecordedIntegrationEvent>, NutritionDayProjector>();

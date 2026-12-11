@@ -42,10 +42,10 @@ public static class SessionPerformance
         var excludedBySession = new Dictionary<Guid, List<ExcludedComparison>>();
         // Times each exercise and zone has been done in each week so far
         var timesInWeek = new Dictionary<(Guid MicrocycleId, Guid ExerciseId, RepZone Zone), int>();
-        // Last first-set estimate of each exercise, zone and time of the week seen so far, walking the history from the
-        // oldest. A time of the week cannot repeat inside its week, so the reference is always of a previous week: the
-        // last one that had that time (a deload or a week with less frequency is skipped)
-        var previous = new Dictionary<(Guid ExerciseId, RepZone Zone, int Time), decimal>();
+        // Last first-set estimate of each exercise, zone, time of the week and location seen so far, walking the history
+        // from the oldest. Including LocationId ensures sessions in different gyms (different machines/bars/pulleys) are
+        // never compared against each other; unassigned sessions (null) only compare against unassigned sessions
+        var previous = new Dictionary<(Guid ExerciseId, RepZone Zone, int Time, Guid? LocationId), decimal>();
 
         foreach (ExerciseInSession exercise in history)
         {
@@ -55,7 +55,7 @@ public static class SessionPerformance
             int time = timesInWeek[week] = timesInWeek.GetValueOrDefault(week) + 1;
 
             if (exercise.First is not EstimatedOneRepMax first) continue;
-            var key = (exercise.ExerciseId, exercise.Zone, time);
+            var key = (exercise.ExerciseId, exercise.Zone, time, exercise.Session.LocationId);
             if (previous.TryGetValue(key, out decimal before))
             {
                 decimal change = ExerciseHistory.PercentChange(before, first.Value);

@@ -64,8 +64,21 @@ public static class ExerciseHistory
         => macrocycleId is { } id ? history.Where(e => e.Session.MacrocycleId == id).ToList() : history.ToList();
 
     /// <summary>
-    /// Change (%) of the best estimated 1RM of the last session against the previous session in the same zone.
-    /// Null when there is no previous comparable session
+    /// Filters the history by training location: unassignedOnly keeps only sessions without location;
+    /// locationId keeps only sessions at that gym; neither keeps all sessions
+    /// </summary>
+    public static List<ExerciseInSession> InLocation(IEnumerable<ExerciseInSession> history, Guid? locationId, bool unassignedOnly)
+    {
+        if (unassignedOnly)
+            return history.Where(e => e.Session.LocationId is null).ToList();
+        if (locationId is { } id)
+            return history.Where(e => e.Session.LocationId == id).ToList();
+        return history.ToList();
+    }
+
+    /// <summary>
+    /// Change (%) of the best estimated 1RM of the last session against the previous session in the same zone and
+    /// same location (so gyms with different equipment are never compared). Null when there is no comparable session
     /// </summary>
     /// <param name="history">The sessions of one exercise, from the oldest</param>
     public static decimal? Trend(IReadOnlyList<ExerciseInSession> history)
@@ -75,7 +88,9 @@ public static class ExerciseHistory
         ExerciseInSession last = history[lastIndex];
         ExerciseInSession? previous = history
             .Take(lastIndex)
-            .LastOrDefault(e => e.Zone == last.Zone && e.Best is not null);
+            .LastOrDefault(e => e.Zone == last.Zone
+                && e.Session.LocationId == last.Session.LocationId
+                && e.Best is not null);
         return previous is null ? null : PercentChange(previous.Best!.Value, last.Best!.Value);
     }
 

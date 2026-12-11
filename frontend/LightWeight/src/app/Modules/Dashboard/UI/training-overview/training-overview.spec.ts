@@ -91,4 +91,29 @@ describe('TrainingOverview', () => {
     expect(el.textContent).toContain('Aún no hay sesiones terminadas');
     expect(el.querySelector('app-scope-toggle')).toBeNull();
   });
+
+  it('shows the location filter only when sessions span multiple locations and filters by gym', async () => {
+    // Only one location → filter stays hidden
+    const single = await render([week], [
+      { ...session, sessionId: 's1', locationId: 'loc-soria', locationName: 'Soria' },
+      { ...session, sessionId: 's2', startedAt: '2026-10-07T17:30:00Z', locationId: 'loc-soria', locationName: 'Soria' },
+    ], null);
+    expect(single.querySelector('[aria-label="Filtrar por ubicación"]')).toBeNull();
+    TestBed.resetTestingModule();
+
+    // Two locations → filter shows Todas, Madrid, Soria and filters sessions (1 Madrid session → wellbeing not ready)
+    const multi = await render([week], [
+      { ...session, sessionId: 's1', startedAt: '2026-10-05T17:30:00Z', locationId: 'loc-soria', locationName: 'Soria' },
+      { ...session, sessionId: 's2', startedAt: '2026-10-07T17:30:00Z', locationId: 'loc-soria', locationName: 'Soria' },
+      { ...session, sessionId: 's3', startedAt: '2026-10-09T17:30:00Z', locationId: 'loc-madrid', locationName: 'Madrid' },
+    ], null);
+    const buttons = [...multi.querySelectorAll<HTMLButtonElement>('[aria-label="Filtrar por ubicación"] button')];
+    expect(buttons.map(b => b.textContent?.trim())).toEqual(['Todas', 'Madrid', 'Soria']);
+    expect(multi.textContent).toContain('Agujetas');
+
+    // Selecting Madrid (only 1 session) updates the aligned wellbeing rows too
+    buttons[1].click();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(multi.textContent).toContain('Aún hay poco para comparar');
+  });
 });

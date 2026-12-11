@@ -35,6 +35,13 @@ public sealed class TrainingProjectionStore : ITrainingProjectionStore
         await _context.SaveChangesAsync(ct);
     }
 
+    public async Task RenameLocationAsync(Guid userId, Guid locationId, string newName, CancellationToken ct = default)
+    {
+        await _context.TrainingSessions
+            .Where(s => s.UserId == userId && s.LocationId == locationId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.LocationName, newName), ct);
+    }
+
     public async Task ClearUserAsync(Guid userId, CancellationToken ct = default)
     {
         await _context.TrainingSets.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);

@@ -12,6 +12,8 @@ export interface ChartSeries {
     points: ChartPoint[];
     /** Width of the line in px (2 by default): a thinner one recedes behind a highlighted series */
     lineWidth?: number;
+    /** Dashed stroke (e.g. legacy sessions without a location) */
+    dashed?: boolean;
     /** 'dots': only small faint points, no line, as a background for another series (e.g. each weigh-in) */
     style?: 'line' | 'dots';
     /** Gradient area under the line, for the protagonist of the chart */
@@ -95,6 +97,7 @@ export class LineChart {
             backgroundColor: s.area ? gradientUnder(s.color) : s.color,
             fill: s.area ? 'start' : false,
             borderWidth: s.lineWidth ?? 2,
+            borderDash: s.dashed ? [5, 4] : [],
             spanGaps: true,
             tension: s.quietPoints ? 0.35 : 0.25,
             pointRadius: s.quietPoints ? ctx => (hollow(ctx) ? 4 : 0) : 4,

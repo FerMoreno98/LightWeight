@@ -30,7 +30,9 @@ public sealed class TrainingSessionProjector : IIntegrationEventHandler<Training
             FinishedAt = @event.FinishedAt,
             Motivation = @event.Motivation,
             Sleep = @event.Sleep,
-            Doms = @event.Doms
+            Doms = @event.Doms,
+            LocationId = @event.LocationId,
+            LocationName = @event.LocationName
         };
 
         var sets = @event.Sets

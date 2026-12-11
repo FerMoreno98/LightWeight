@@ -3,7 +3,8 @@ import { provideCharts } from 'ng2-charts';
 import { BarController, BarElement, Legend, LinearScale, LineController, LineElement, PointElement, Tooltip } from 'chart.js';
 import { TrainingOverviewStore } from '../../state/training-overview.store';
 import { ScopeToggle } from '../scope-toggle/scope-toggle';
-import { SessionPerformance } from '../../data/dashboard-api.service';
+import { LocationFilterBar } from '../location-filter/location-filter';
+import { LocationFilter, SessionPerformance, TrainingLocationOption } from '../../data/dashboard-api.service';
 import { ChartSeries, LineChart } from '../line-chart/line-chart';
 import { BarChart } from '../bar-chart/bar-chart';
 import { ChartPoint, formatValue } from '../time-chart-options';
@@ -55,7 +56,7 @@ function enoughToCompare(sessions: SessionPerformance[]): boolean {
 @Component({
     selector: 'app-training-overview',
     standalone: true,
-    imports: [LineChart, BarChart, StackedBarChart, ScopeToggle],
+    imports: [LineChart, BarChart, StackedBarChart, ScopeToggle, LocationFilterBar],
     templateUrl: './training-overview.html',
     // Chart.js is only downloaded with the components that draw charts
     providers: [provideCharts({ registerables: [LineController, LineElement, BarController, BarElement, PointElement, LinearScale, Tooltip, Legend, ...CHART_PLUGINS], defaults: CHART_DEFAULTS })],
@@ -97,25 +98,61 @@ export class TrainingOverview implements OnInit {
 
     // ---------------------------------------------------------------- Session performance and wellbeing
 
-    /** Every session date: the two stacked charts share it, so each session falls on the same vertical */
-    sessionDates = computed(() => this.store.sessions().map(s => Date.parse(s.startedAt)));
+    private _locationFilter = signal<LocationFilter>('all');
 
-    hasPerformance = computed(() => this.store.sessions().some(s => s.performance !== null));
+    /** Distinct locations present in the loaded sessions (already isolated in performance calculations) */
+    availableLocations = computed<TrainingLocationOption[]>(() => {
+        const byId = new Map<string, string>();
+        for (const s of this.store.sessions()) {
+            if (s.locationId) byId.set(s.locationId, s.locationName ?? '');
+        }
+        return [...byId.entries()]
+            .map(([id, name]) => ({ id, name }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    });
+
+    hasUnassignedLocation = computed(() => this.store.sessions().some(s => !s.locationId));
+
+    /** Selected location filter, falling back to 'all' if the current period does not contain that location */
+    locationFilter = computed<LocationFilter>(() => {
+        const current = this._locationFilter();
+        if (current === 'all') return 'all';
+        if (current === 'unassigned') return this.hasUnassignedLocation() ? 'unassigned' : 'all';
+        return this.availableLocations().some(l => l.id === current) ? current : 'all';
+    });
+
+    setLocationFilter(filter: LocationFilter) {
+        this._locationFilter.set(filter);
+    }
+
+    /** Sessions shown in the performance chart and its aligned wellbeing/nutrition rows */
+    filteredSessions = computed<SessionPerformance[]>(() => {
+        const filter = this.locationFilter();
+        const sessions = this.store.sessions();
+        if (filter === 'all') return sessions;
+        if (filter === 'unassigned') return sessions.filter(s => !s.locationId);
+        return sessions.filter(s => s.locationId === filter);
+    });
+
+    /** Every session date: the two stacked charts share it, so each session falls on the same vertical */
+    sessionDates = computed(() => this.filteredSessions().map(s => Date.parse(s.startedAt)));
+
+    hasPerformance = computed(() => this.filteredSessions().some(s => s.performance !== null));
 
     performancePoints = computed<ChartPoint[]>(() =>
-        this.store.sessions()
+        this.filteredSessions()
             .filter(s => s.performance !== null)
             .map(s => ({
                 x: Date.parse(s.startedAt),
                 y: s.performance,
-                title: this.sessionTitle(s.name, s.startedAt),
+                title: this.sessionTitle(s),
                 note: `${s.comparedExercises} ${s.comparedExercises === 1 ? 'ejercicio' : 'ejercicios'}`,
                 details: [wellbeingLine(s.sleep, s.doms, s.motivation), ...this.nutritionLines(s), ...this.excludedLines(s)],
             })),
     );
 
     wellbeingSeries = computed<ChartSeries[]>(() => {
-        const sessions = this.store.sessions();
+        const sessions = this.filteredSessions();
         const series = (label: string, color: string, value: (s: (typeof sessions)[number]) => number): ChartSeries => ({
             label,
             color,
@@ -125,7 +162,7 @@ export class TrainingOverview implements OnInit {
             points: sessions.map(s => ({
                 x: Date.parse(s.startedAt),
                 y: value(s),
-                title: this.sessionTitle(s.name, s.startedAt),
+                title: this.sessionTitle(s),
                 details: [
                     ...(s.performance === null ? [] : [`rendimiento ${formatValue(s.performance, '%', true)}`]),
                     ...this.excludedLines(s),
@@ -145,7 +182,7 @@ export class TrainingOverview implements OnInit {
     // ---------------------------------------------------------------- What the user ate (FatSecret)
 
     /** Some session has diary around it: the Nutrición tab is offered */
-    hasNutrition = computed(() => this.store.sessions().some(s => s.nutrition !== null));
+    hasNutrition = computed(() => this.filteredSessions().some(s => s.nutrition !== null));
 
     private _context = signal<SessionContext>('wellbeing');
     /** Without diary there is only the wellbeing */
@@ -156,19 +193,19 @@ export class TrainingOverview implements OnInit {
     }
 
     /** Sessions of the chart with diary the day before */
-    private sessionsWithDiary = computed(() => this.store.sessions().filter(s => s.nutrition?.previousDayCalories != null));
+    private sessionsWithDiary = computed(() => this.filteredSessions().filter(s => s.nutrition?.previousDayCalories != null));
 
     /** Enough to compare: two sessions with diary the day before, on two different days of diary */
     nutritionReady = computed(() => enoughToCompare(this.sessionsWithDiary()));
 
     /** The same rule for the wellbeing: two sessions on two different days */
-    wellbeingReady = computed(() => enoughToCompare(this.store.sessions()));
+    wellbeingReady = computed(() => enoughToCompare(this.filteredSessions()));
 
     /** The rows of the selected tab can be drawn; otherwise a message explains what is missing */
     rowsReady = computed(() => (this.context() === 'nutrition' ? this.nutritionReady() : this.wellbeingReady()));
 
     nutritionRows = computed<ContextRow[]>(() => {
-        const sessions = this.store.sessions();
+        const sessions = this.filteredSessions();
         const values = (pick: (n: NonNullable<SessionPerformance['nutrition']>) => number | null) =>
             sessions.map(s => (s.nutrition ? pick(s.nutrition) : null));
         const series = (label: string, color: string, ys: (number | null)[], details: (s: SessionPerformance) => string[]): ChartSeries => ({
@@ -180,7 +217,7 @@ export class TrainingOverview implements OnInit {
             points: sessions.map((s, i) => ({
                 x: Date.parse(s.startedAt),
                 y: ys[i],
-                title: this.sessionTitle(s.name, s.startedAt),
+                title: this.sessionTitle(s),
                 details: [...(s.performance === null ? [] : [`rendimiento ${formatValue(s.performance, '%', true)}`]), ...details(s)],
             })),
         });
@@ -251,7 +288,8 @@ export class TrainingOverview implements OnInit {
         return lines;
     }
 
-    private sessionTitle(name: string, startedAt: string): string {
-        return `${name} · ${dayMonth.format(new Date(startedAt))}`;
+    private sessionTitle(session: SessionPerformance): string {
+        const base = `${session.name} · ${dayMonth.format(new Date(session.startedAt))}`;
+        return session.locationName ? `${base} · ${session.locationName}` : base;
     }
 }

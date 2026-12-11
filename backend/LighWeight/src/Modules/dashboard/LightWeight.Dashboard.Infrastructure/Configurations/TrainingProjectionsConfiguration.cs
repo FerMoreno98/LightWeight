@@ -14,7 +14,9 @@ public class TrainingSessionProjectionConfiguration : IEntityTypeConfiguration<T
         builder.HasKey(s => s.SessionId);
         builder.Property(s => s.SessionId).ValueGeneratedNever();
         builder.Property(s => s.Name).HasMaxLength(200).IsRequired();
+        builder.Property(s => s.LocationName).HasMaxLength(100);
         builder.HasIndex(s => new { s.UserId, s.StartedAt }).HasDatabaseName("Ix_TrainingSessions_UserId_StartedAt");
+        builder.HasIndex(s => new { s.UserId, s.LocationId }).HasDatabaseName("Ix_TrainingSessions_UserId_LocationId");
     }
 }
 

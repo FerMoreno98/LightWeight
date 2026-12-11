@@ -25,7 +25,17 @@ public sealed class GetExerciseProgressQueryHandler : IQueryHandler<GetExerciseP
         var sessions = await _store.GetSessionsAsync(query.UserId, ct);
         var wholeHistory = ExerciseHistory.Build(sessions, sets);
         if (wholeHistory.Count == 0) return null;
-        var history = ExerciseHistory.InMacrocycle(wholeHistory, query.MacrocycleId);
+        var scoped = ExerciseHistory.InMacrocycle(wholeHistory, query.MacrocycleId);
+        // Available locations come from the macrocycle/history scope before filtering by location, so the selector stays visible
+        var locations = scoped
+            .Where(e => e.Session.LocationId is not null)
+            .GroupBy(e => e.Session.LocationId!.Value)
+            .Select(g => new TrainingLocationOption(g.Key, g.Last().Session.LocationName ?? ""))
+            .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        bool hasUnassigned = scoped.Any(e => e.Session.LocationId is null);
+
+        var history = ExerciseHistory.InLocation(scoped, query.LocationId, query.UnassignedLocation);
 
         return new ExerciseProgressResponse
         (
@@ -43,7 +53,9 @@ public sealed class GetExerciseProgressQueryHandler : IQueryHandler<GetExerciseP
                     e.Best?.LowPrecision ?? false,
                     e.Session.Motivation,
                     e.Session.Sleep,
-                    e.Session.Doms
+                    e.Session.Doms,
+                    e.Session.LocationId,
+                    e.Session.LocationName
                 ))
                 .ToList(),
             history
@@ -60,9 +72,13 @@ public sealed class GetExerciseProgressQueryHandler : IQueryHandler<GetExerciseP
                     e.Session.StartedAt,
                     e.Session.Name,
                     e.Zone.ToString(),
-                    e.Sets.Select((s, i) => new RecentSet(i + 1, s.Weight, s.Repetitions, s.Rpe, s.IsBodyWeight, s.Technique)).ToList()
+                    e.Sets.Select((s, i) => new RecentSet(i + 1, s.Weight, s.Repetitions, s.Rpe, s.IsBodyWeight, s.Technique)).ToList(),
+                    e.Session.LocationId,
+                    e.Session.LocationName
                 ))
-                .ToList()
+                .ToList(),
+            locations,
+            hasUnassigned
         );
     }
 }

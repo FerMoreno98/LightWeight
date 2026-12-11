@@ -9,6 +9,9 @@ public interface ITrainingProjectionStore
     /// <summary>Upserts the session and replaces its sets, in one save</summary>
     Task UpsertSessionAsync(TrainingSessionProjection session, IReadOnlyList<TrainingSetProjection> sets, CancellationToken ct = default);
 
+    /// <summary>Updates the projected location name on every session of the user at that location</summary>
+    Task RenameLocationAsync(Guid userId, Guid locationId, string newName, CancellationToken ct = default);
+
     /// <summary>Deletes every training projection of the user, before rebuilding them</summary>
     Task ClearUserAsync(Guid userId, CancellationToken ct = default);
 
