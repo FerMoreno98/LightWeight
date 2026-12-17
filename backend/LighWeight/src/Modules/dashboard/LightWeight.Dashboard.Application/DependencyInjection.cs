@@ -16,6 +16,12 @@ using LightWeight.shared.Contracts.Training;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetPerimetersEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetSkinFoldsEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetWeightEvolution;
+using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpBodyComposition;
+using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpExerciseDetail;
+using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpNutritionHistory;
+using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpOverview;
+using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpStrengthProgress;
+using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpTrainingLoad;
 using LightWeight.shared.Behavior;
 using LightWeight.shared.Contracts.BodyMetrics;
 using LightWeight.shared.Contracts.UserProfile;
@@ -70,6 +76,14 @@ public static class DependencyInjection
         services.AddScoped<IIntegrationEventHandler<DiaryDayRecordedIntegrationEvent>, NutritionDayProjector>();
         services.AddScoped<IIntegrationEventHandler<DiaryDayDeletedIntegrationEvent>, NutritionDayProjector>();
         services.AddScoped<IQueryHandler<GetNutritionEvolutionQuery, NutritionEvolutionResponse>, GetNutritionEvolutionQueryHandler>();
+
+        // MCP: bounded read queries for AI clients
+        services.AddScoped<IQueryHandler<GetMcpOverviewQuery, McpOverviewResponse>, GetMcpOverviewQueryHandler>();
+        services.AddScoped<IQueryHandler<GetMcpBodyCompositionQuery, McpBodyCompositionResponse>, GetMcpBodyCompositionQueryHandler>();
+        services.AddScoped<IQueryHandler<GetMcpTrainingLoadQuery, McpTrainingLoadResponse>, GetMcpTrainingLoadQueryHandler>();
+        services.AddScoped<IQueryHandler<GetMcpStrengthProgressQuery, McpStrengthProgressResponse>, GetMcpStrengthProgressQueryHandler>();
+        services.AddScoped<IQueryHandler<GetMcpExerciseDetailQuery, McpExerciseDetailResponse?>, GetMcpExerciseDetailQueryHandler>();
+        services.AddScoped<IQueryHandler<GetMcpNutritionHistoryQuery, McpNutritionHistoryResponse>, GetMcpNutritionHistoryQueryHandler>();
         return services;
     }
 }
