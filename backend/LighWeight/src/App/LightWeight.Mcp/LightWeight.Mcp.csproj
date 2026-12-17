@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\LightWeight.Shared.csproj" />
+    <ProjectReference Include="..\..\Modules\dashboard\LightWeight.Dashboard.Application\LightWeight.Dashboard.Application.csproj" />
+    <ProjectReference Include="..\..\Modules\training\LightWeight.Training.Application\LightWeight.Training.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
+</Project>

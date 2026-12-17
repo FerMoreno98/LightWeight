@@ -46,8 +46,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
     : req;
 
-  // Las rutas de /auth no disparan refresh con un 401. Llevan el token igualmente: logout lo necesita
-  if (req.url.includes('/auth/')) {
+  // Las rutas del ciclo de sesión no disparan refresh con un 401 (evita bucles). Llevan el token igualmente: logout lo necesita.
+  // Otras rutas bajo /auth (como /auth/tokens) sí deben refrescar el access token si caducó.
+  const isSessionLifecycleRoute =
+    req.url.includes('/auth/otp/') ||
+    req.url.includes('/auth/refresh') ||
+    req.url.includes('/auth/logout');
+  if (isSessionLifecycleRoute) {
     return next(authReq);
   }
 

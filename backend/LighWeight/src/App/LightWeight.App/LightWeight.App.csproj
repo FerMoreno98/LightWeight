@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\LightWeight.Mcp\LightWeight.Mcp.csproj" />
     <ProjectReference Include="..\..\Modules\auth\LightWeight.Auth.Api\LightWeight.Auth.Api.csproj" />
     <ProjectReference Include="..\..\Modules\user-profile\LightWeight.UserProfile.Api\LightWeight.UserProfile.Api.csproj" />
     <ProjectReference Include="..\..\Modules\training\LightWeight.Training.Api\LightWeight.Training.Api.csproj" />

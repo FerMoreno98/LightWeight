@@ -73,4 +73,32 @@ describe('authInterceptor', () => {
     await expect(result).rejects.toMatchObject({ status: 401 });
     expect(tokens.getAccessToken()).toBeNull();
   });
+
+  it('refreshes the token on a 401 for /api/auth/tokens so PAT management works after JWT expiry', async () => {
+    const result = firstValueFrom(http.get<string>('/api/auth/tokens'));
+
+    const first = backend.expectOne('/api/auth/tokens');
+    first.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    await tick();
+    backend.expectOne(refreshUrl).flush('new');
+    await tick();
+
+    const retry = backend.expectOne('/api/auth/tokens');
+    expect(retry.request.headers.get('Authorization')).toBe('Bearer new');
+    retry.flush('ok');
+
+    expect(await result).toBe('ok');
+  });
+
+  it('does not trigger a refresh on 401 for session lifecycle routes like /api/auth/logout', async () => {
+    const result = firstValueFrom(http.post<void>('/api/auth/logout', {}));
+    const assertion = expect(result).rejects.toMatchObject({ status: 401 });
+
+    backend.expectOne('/api/auth/logout').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await tick();
+    backend.expectNone(refreshUrl);
+
+    await assertion;
+  });
 });

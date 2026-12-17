@@ -3,6 +3,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY LightWeight.slnx ./
 COPY src/App/LightWeight.App/*.csproj ./App/LightWeight.App/
+COPY src/App/LightWeight.Mcp/*.csproj ./App/LightWeight.Mcp/
 
 # --- Módulo: auth ---
 COPY src/Modules/auth/LightWeight.Auth.Domain/*.csproj ./Modules/auth/LightWeight.Auth.Domain/

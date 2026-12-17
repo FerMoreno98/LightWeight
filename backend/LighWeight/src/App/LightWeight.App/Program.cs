@@ -2,8 +2,10 @@
 using System.Security.Claims;
 using System.Text;
 using FluentMigrator.Runner;
+using LightWeight.App.Authentication;
 using LightWeight.App.Exceptions;
 using LightWeight.App.Extensions;
+using LightWeight.Auth.Domain.Aggregates;
 using LightWeight.Auth.Infrastructure;
 using LightWeight.BodyMetrics.Infrastructure;
 using LightWeight.Dashboard.Infrastructure;
@@ -13,12 +15,14 @@ using LightWeight.Nutrition.Infrastructure;
 using LightWeight.shared.Migrations;
 using LightWeight.UserProfile.Infrastructure;
 using LightWeight.Training.Infrastructure;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using LightWeight.Training.Api;
 using LightWeight.BodyMetrics.Api;
 using LightWeight.Dashboard.Api;
+using LightWeight.Mcp;
 using Serilog;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -67,6 +71,7 @@ builder.Services
     .AddDeviceIntegrationModule(builder.Configuration)
     .AddDashboardModule(builder.Configuration);
 builder.Services.AddAuthRateLimiting();
+builder.Services.AddLightWeightMcp();
 
 // Registrar el orquestador
 builder.Services.AddScoped<IMigrationOrchestrator, MigrationOrchestrator>();
@@ -80,6 +85,12 @@ builder.Services.AddAuthorization(options =>
 {
     // No establecemos FallbackPolicy, así que por defecto NO requiere autenticación
     // Solo agregamos políticas nombradas si las necesitamos
+    options.AddPolicy(PatAuthenticationHandler.McpReadPolicy, policy =>
+    {
+        policy.AddAuthenticationSchemes(PatAuthenticationHandler.SchemeName);
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("scope", PersonalAccessToken.McpReadScope);
+    });
 });
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -95,7 +106,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience    = builder.Configuration["Jwt:Audience"],
             ValidateLifetime = true
         };
-    });
+    })
+    .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(PatAuthenticationHandler.SchemeName, _ => { });
 var app = builder.Build();
 // First: everything after it (logs, rate limiting, refresh tokens) sees the user's IP and not the proxy's
 app.UseForwardedHeaders();
@@ -111,6 +123,8 @@ app.UseExceptionHandler();
 app.UseHttpsRedirection();
 
 app.UseCors("AllowFrontend");
+// Before UseAuthentication so unauthenticated floods against OTP or /api/mcp (invalid PATs)
+// are rejected with 429 before touching the database
 app.UseRateLimiter();
 
 app.UseAuthentication();
@@ -126,6 +140,7 @@ app.MapTrainingEndpoints();
 app.MapBodyMetricsEndpoints();
 app.MapDashboardEndpoints();
 app.MapDeviceIntegrationEndpoints();
+app.MapLightWeightMcp(PatAuthenticationHandler.McpReadPolicy);
 
 
 
