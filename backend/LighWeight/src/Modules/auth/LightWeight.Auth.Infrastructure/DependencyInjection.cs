@@ -44,8 +44,10 @@ public static class DependencyInjection
                 "Auth"
             ));
             services.AddScoped<IUserRepository,UserRepository>();
+            services.AddScoped<IPersonalAccessTokenRepository, PersonalAccessTokenRepository>();
             services.AddScoped<IAuthUnitOfWork,AuthUnitOfWork>();
             services.AddScoped<ICodeHasher,CodeHasher>();
+            services.AddScoped<IPersonalAccessTokenGenerator, PersonalAccessTokenGenerator>();
             services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.Section));
             services.AddScoped<IEmailSender, EmailSender>();
             services.AddScoped<IJwtTokenGenerator,TokenProvider>();

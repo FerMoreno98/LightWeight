@@ -3,7 +3,11 @@ using LightWeight.Auth.Application.Commands.LoginOtp.SendOtpCode;
 using LightWeight.Auth.Application.Commands.LoginOtp.VerifyOtpCode;
 using LightWeight.Auth.Application.Commands.LoginWithRefreshToken;
 using LightWeight.Auth.Application.Commands.Logout;
+using LightWeight.Auth.Application.Commands.PersonalAccessTokens.CreatePersonalAccessToken;
+using LightWeight.Auth.Application.Commands.PersonalAccessTokens.RevokePersonalAccessToken;
 using LightWeight.Auth.Application.Events;
+using LightWeight.Auth.Application.Queries.PersonalAccessTokens.GetUserPersonalAccessTokens;
+using LightWeight.Auth.Application.Queries.PersonalAccessTokens.ValidatePersonalAccessToken;
 using LightWeight.Auth.Domain.Aggregates;
 using LightWeight.Auth.Domain.Events;
 using FluentValidation;
@@ -21,12 +25,18 @@ public static class DependencyInjection
         // Shared by every module: only once, or the validation would run once per registration
         if (!services.Any(d => d.ServiceType == typeof(IPipelineBehavior<>) && d.ImplementationType == typeof(ValidationPipelineBehavior<>)))
             services.AddScoped(typeof(IPipelineBehavior<>), typeof(ValidationPipelineBehavior<>));
+        if (!services.Any(d => d.ServiceType == typeof(IPipelineBehavior<,>) && d.ImplementationType == typeof(ValidationPipelineBehavior<,>)))
+            services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationPipelineBehavior<,>));
         services.AddValidatorsFromAssembly(typeof(SendOtpCodeCommand).Assembly);
 
         services.AddScoped<ICommandHandler<SendOtpCodeCommand>, SendOtpCodeCommandHandler>();
         services.AddScoped<ICommandHandler<VerifyOtpCodeCommand, OtpLoginResult>, VerifyOtpCodeCommandHandler>();
         services.AddScoped<ICommandHandler<LoginWithRefreshTokenCommand, LoginRefreshTokenResult>, LoginWithRefreshTokenCommandHandler>();
         services.AddScoped<ICommandHandler<LogoutCommand>, LogoutCommandHandler>();
+        services.AddScoped<ICommandHandler<CreatePersonalAccessTokenCommand, CreatePersonalAccessTokenResult>, CreatePersonalAccessTokenCommandHandler>();
+        services.AddScoped<ICommandHandler<RevokePersonalAccessTokenCommand>, RevokePersonalAccessTokenCommandHandler>();
+        services.AddScoped<IQueryHandler<GetUserPersonalAccessTokensQuery, List<PersonalAccessTokenSummary>>, GetUserPersonalAccessTokensQueryHandler>();
+        services.AddScoped<IQueryHandler<ValidatePersonalAccessTokenQuery, ValidatedPersonalAccessTokenResult?>, ValidatePersonalAccessTokenQueryHandler>();
         services.AddScoped<IEventPublisher, EventPublisher>();
         services.AddScoped<IDomainEventHandler<UserCreatedDomainEvent>, UserCreatedDomainEventHandler>();
 

@@ -6,6 +6,9 @@ using LightWeight.Auth.Application.Commands.LoginOtp.SendOtpCode;
 using LightWeight.Auth.Application.Commands.LoginOtp.VerifyOtpCode;
 using LightWeight.Auth.Application.Commands.LoginWithRefreshToken;
 using LightWeight.Auth.Application.Commands.Logout;
+using LightWeight.Auth.Application.Commands.PersonalAccessTokens.CreatePersonalAccessToken;
+using LightWeight.Auth.Application.Commands.PersonalAccessTokens.RevokePersonalAccessToken;
+using LightWeight.Auth.Application.Queries.PersonalAccessTokens.GetUserPersonalAccessTokens;
 using LightWeight.shared.Mediator;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -25,6 +28,10 @@ public static class AuthModule
         group.MapPost("/otp/verify",  VerifyOtpCode).RequireRateLimiting(OtpVerifyPolicy);
         group.MapPost("/refresh",     RefreshTokenLogin);
         group.MapPost("/logout",      Logout).RequireAuthorization();
+
+        group.MapGet("/tokens",            GetPersonalAccessTokens).RequireAuthorization();
+        group.MapPost("/tokens",           CreatePersonalAccessToken).RequireAuthorization();
+        group.MapDelete("/tokens/{id:guid}", RevokePersonalAccessToken).RequireAuthorization();
 
         return app;
     }
@@ -149,5 +156,49 @@ public static class AuthModule
 
         httpContext.Response.Cookies.Delete(RefreshCookieName, RefreshCookieOptions(httpContext));
         return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> GetPersonalAccessTokens(
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        Guid userId = GetAuthenticatedUserId(httpContext);
+        httpContext.Response.Headers.CacheControl = "no-store";
+        List<PersonalAccessTokenSummary> tokens = await mediator.QueryAsync<GetUserPersonalAccessTokensQuery, List<PersonalAccessTokenSummary>>(
+            new GetUserPersonalAccessTokensQuery(userId), ct);
+        return TypedResults.Ok(tokens);
+    }
+
+    private static async Task<IResult> CreatePersonalAccessToken(
+        CreatePersonalAccessTokenRequest request,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        Guid userId = GetAuthenticatedUserId(httpContext);
+        httpContext.Response.Headers.CacheControl = "no-store";
+        CreatePersonalAccessTokenResult result = await mediator.SendAsync<CreatePersonalAccessTokenCommand, CreatePersonalAccessTokenResult>(
+            new CreatePersonalAccessTokenCommand(userId, request.Name, request.ExpiresAt), ct);
+        return TypedResults.Created($"/api/auth/tokens/{result.Id}", result);
+    }
+
+    private static async Task<IResult> RevokePersonalAccessToken(
+        Guid id,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        Guid userId = GetAuthenticatedUserId(httpContext);
+        await mediator.SendAsync(new RevokePersonalAccessTokenCommand(userId, id), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static Guid GetAuthenticatedUserId(HttpContext httpContext)
+    {
+        string? rawId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(rawId, out Guid userId))
+            throw new UnauthorizedAccessException();
+        return userId;
     }
 }

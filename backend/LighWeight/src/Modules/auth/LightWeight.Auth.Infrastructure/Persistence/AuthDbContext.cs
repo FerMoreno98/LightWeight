@@ -7,6 +7,7 @@ namespace LightWeight.Auth.Infrastructure.Persistence;
 public class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
     // public DbSet<OtpCode> OtpCode => Set<OtpCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
