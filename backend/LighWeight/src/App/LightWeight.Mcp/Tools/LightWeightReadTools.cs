@@ -11,6 +11,11 @@ using LightWeight.Training.Application.Queries.Macrocycles.GetMacrocycleDetail;
 using LightWeight.Training.Application.Queries.Macrocycles.GetUserMacrocycles;
 using LightWeight.Training.Application.Queries.Mesocycles.GetMesocycleDetail;
 using LightWeight.Training.Application.Queries.Microcycles.GetCurrentMicrocycle;
+using LightWeight.Training.Application.Queries.Programs.GetUserPrograms;
+using LightWeight.Training.Application.Queries.SessionTemplates.GetNumberOfSeriesPerGroupPerSession;
+using LightWeight.Training.Application.Queries.SessionTemplates.GetTemplateSessionsFromTrainingTemplate;
+using LightWeight.Training.Application.Queries.SetTemplates.GetSetsFromSessionTemplate;
+using LightWeight.Training.Application.Queries.TrainingTemplates.GetUserTrainingTemplates;
 using ModelContextProtocol.Server;
 
 namespace LightWeight.Mcp.Tools;
@@ -243,5 +248,192 @@ public sealed class LightWeightReadTools
                 new GetMcpNutritionHistoryQuery(userId, weeks), cancellationToken);
 
         return JsonSerializer.Serialize(result, JsonOptions);
+    }
+
+    [McpServerTool(Name = "get_training_program", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Returns the user's current training program (or a specific programId) with its planned structure: periodization, " +
+        "target muscle groups, every template ordered by progression (with durationInDays, volumeLandmark such as MEV/MAV/MRV, " +
+        "trainingDistribution, and total planned weekly sets per muscle group), and each template's sessions with per-session " +
+        "planned sets per muscle group. Also lists all availablePrograms so you can inspect another program if needed. " +
+        "Note: muscle group names in planned programs are localized (Spanish, e.g. 'Pecho') whereas get_training_load uses enum names (e.g. 'Chest').")]
+    public async Task<string> GetTrainingProgramAsync(
+        [Description("Optional program ID (GUID). Omit or pass null to automatically inspect the program of the active mesocycle.")] Guid? programId = null,
+        CancellationToken cancellationToken = default)
+    {
+        Guid userId = _currentUser.GetUserId();
+
+        List<GetUserProgramsResponse> programs = await _mediator
+            .QueryAsync<GetUserProgramsQuery, List<GetUserProgramsResponse>>(
+                new GetUserProgramsQuery(userId), cancellationToken);
+
+        GetCurrentMicrocycleResponse currentMicro = await _mediator
+            .QueryAsync<GetCurrentMicrocycleQuery, GetCurrentMicrocycleResponse>(
+                new GetCurrentMicrocycleQuery(userId), cancellationToken);
+
+        Guid? targetProgramId = programId ?? currentMicro.ProgramId;
+        GetUserProgramsResponse? targetProgram = targetProgramId is { } id
+            ? programs.FirstOrDefault(p => p.Id == id)
+            : null;
+
+        Guid? currentWeekTemplateId = currentMicro.Microcycle?.TrainingTemplateId;
+        object? programPayload = null;
+
+        if (targetProgram is not null)
+        {
+            List<GetUserTrainingTemplatesResponse> userTemplates = await _mediator
+                .QueryAsync<GetUserTrainingTemplatesQuery, List<GetUserTrainingTemplatesResponse>>(
+                    new GetUserTrainingTemplatesQuery(userId), cancellationToken);
+
+            List<GetUserTrainingTemplatesResponse> programTemplates = userTemplates
+                .Where(t => t.ProgramId == targetProgram.Id)
+                .OrderBy(t => t.Order)
+                .ToList();
+
+            var templatePayloads = new List<object>(programTemplates.Count);
+            foreach (GetUserTrainingTemplatesResponse template in programTemplates)
+            {
+                // Ownership of template.Id was already verified via GetUserTrainingTemplatesQuery(userId)
+                List<GetTemplateSessionsFromTrainingTemplateResponse> sessions = await _mediator
+                    .QueryAsync<GetTemplateSessionsFromTrainingTemplateQuery, List<GetTemplateSessionsFromTrainingTemplateResponse>>(
+                        new GetTemplateSessionsFromTrainingTemplateQuery(template.Id, userId), cancellationToken);
+
+                Dictionary<Guid, Dictionary<string, int>> volumeBySession = (await _mediator
+                    .QueryAsync<GetNumberOfSeriesPerGroupPerSessionQuery, List<GetNumberOfSeriesPerGroupPerSessionResponse>>(
+                        new GetNumberOfSeriesPerGroupPerSessionQuery(template.Id), cancellationToken))
+                    .ToDictionary(s => s.SessionId, s => s.Series);
+
+                templatePayloads.Add(new
+                {
+                    template.Id,
+                    template.Name,
+                    template.Order,
+                    template.DurationInDays,
+                    template.VolumeLandmark,
+                    template.TrainingDistribution,
+                    IsCurrentWeekTemplate = currentWeekTemplateId == template.Id,
+                    PlannedVolumeByMuscle = template.TotalVolume,
+                    Sessions = sessions.Select(s => new
+                    {
+                        s.Id,
+                        s.Name,
+                        s.SetsCount,
+                        s.ExercisesCount,
+                        PlannedVolumeByMuscle = volumeBySession.GetValueOrDefault(s.Id, [])
+                    }).ToList()
+                });
+            }
+
+            programPayload = new
+            {
+                targetProgram.Id,
+                targetProgram.Name,
+                targetProgram.Periodization,
+                targetProgram.AimMuscleGroups,
+                IsActive = currentMicro.ProgramId == targetProgram.Id,
+                Templates = templatePayloads
+            };
+        }
+
+        var payload = new
+        {
+            ActiveProgramId = currentMicro.ProgramId,
+            CurrentWeekTemplateId = currentWeekTemplateId,
+            Program = programPayload,
+            AvailablePrograms = programs.Select(p => new
+            {
+                p.Id,
+                p.Name,
+                p.Periodization,
+                p.TrainingTemplatesCount,
+                IsActive = currentMicro.ProgramId == p.Id
+            }).ToList()
+        };
+
+        return JsonSerializer.Serialize(payload, JsonOptions);
+    }
+
+    [McpServerTool(Name = "get_template_detail", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Returns the complete set-by-set prescription of a training template (defaults to the active week's template if trainingTemplateId is omitted): " +
+        "planned weekly volume by muscle group, and each session with its ordered planned sets (exerciseId, exerciseName, repetitionRangeMin/Max, " +
+        "expectedRPE, advanced technique, superSetGroupId, and aimMuscleGroups). Returns null when no template matches or no week is active.")]
+    public async Task<string> GetTemplateDetailAsync(
+        [Description("Optional training template ID (GUID) obtained from get_training_program. Omit or pass null to inspect the active week's template.")] Guid? trainingTemplateId = null,
+        CancellationToken cancellationToken = default)
+    {
+        Guid userId = _currentUser.GetUserId();
+
+        GetCurrentMicrocycleResponse currentMicro = await _mediator
+            .QueryAsync<GetCurrentMicrocycleQuery, GetCurrentMicrocycleResponse>(
+                new GetCurrentMicrocycleQuery(userId), cancellationToken);
+
+        Guid? currentWeekTemplateId = currentMicro.Microcycle?.TrainingTemplateId;
+        Guid? targetTemplateId = trainingTemplateId ?? currentWeekTemplateId;
+        if (targetTemplateId is null)
+            return JsonSerializer.Serialize<object?>(null, JsonOptions);
+
+        List<GetUserTrainingTemplatesResponse> userTemplates = await _mediator
+            .QueryAsync<GetUserTrainingTemplatesQuery, List<GetUserTrainingTemplatesResponse>>(
+                new GetUserTrainingTemplatesQuery(userId), cancellationToken);
+
+        GetUserTrainingTemplatesResponse? template = userTemplates.FirstOrDefault(t => t.Id == targetTemplateId.Value);
+        if (template is null)
+            return JsonSerializer.Serialize<object?>(null, JsonOptions);
+
+        List<GetTemplateSessionsFromTrainingTemplateResponse> sessions = await _mediator
+            .QueryAsync<GetTemplateSessionsFromTrainingTemplateQuery, List<GetTemplateSessionsFromTrainingTemplateResponse>>(
+                new GetTemplateSessionsFromTrainingTemplateQuery(template.Id, userId), cancellationToken);
+
+        Dictionary<Guid, Dictionary<string, int>> volumeBySession = (await _mediator
+            .QueryAsync<GetNumberOfSeriesPerGroupPerSessionQuery, List<GetNumberOfSeriesPerGroupPerSessionResponse>>(
+                new GetNumberOfSeriesPerGroupPerSessionQuery(template.Id), cancellationToken))
+            .ToDictionary(s => s.SessionId, s => s.Series);
+
+        var sessionPayloads = new List<object>(sessions.Count);
+        foreach (GetTemplateSessionsFromTrainingTemplateResponse session in sessions)
+        {
+            List<GetSetsFromSessionTemplateResponse> sets = await _mediator
+                .QueryAsync<GetSetsFromSessionTemplateQuery, List<GetSetsFromSessionTemplateResponse>>(
+                    new GetSetsFromSessionTemplateQuery(session.Id, template.Id, userId), cancellationToken);
+
+            sessionPayloads.Add(new
+            {
+                session.Id,
+                session.Name,
+                session.SetsCount,
+                session.ExercisesCount,
+                PlannedVolumeByMuscle = volumeBySession.GetValueOrDefault(session.Id, []),
+                Sets = sets.Select((s, index) => new
+                {
+                    Order = index + 1,
+                    s.ExerciseId,
+                    s.ExerciseName,
+                    s.RepetitionRangeMin,
+                    s.RepetitionRangeMax,
+                    s.ExpectedRPE,
+                    s.Technique,
+                    s.SuperSetGroupId,
+                    s.AimMuscleGroups
+                }).ToList()
+            });
+        }
+
+        var payload = new
+        {
+            template.Id,
+            template.Name,
+            template.ProgramId,
+            template.ProgramName,
+            template.Order,
+            template.DurationInDays,
+            template.VolumeLandmark,
+            template.TrainingDistribution,
+            IsCurrentWeekTemplate = currentWeekTemplateId == template.Id,
+            PlannedVolumeByMuscle = template.TotalVolume,
+            Sessions = sessionPayloads
+        };
+
+        return JsonSerializer.Serialize(payload, JsonOptions);
     }
 }
