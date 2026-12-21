@@ -15,6 +15,12 @@ export const routes: Routes =
         loadChildren: () => import('../app/Modules/Auth/Auth.Routes').then(m => m.authRoutes),
     },
     {
+        // OAuth 2.1 consent screen for remote MCP clients (Claude.ai, ChatGPT...)
+        path: 'oauth/authorize',
+        canActivate: [profileCompletedGuard],
+        loadComponent: () => import('../app/Modules/Auth/UI/oauth-authorize-page/oauth-authorize-page').then(m => m.OAuthAuthorizePage)
+    },
+    {
         // First login: the profile has to be completed before entering
         path: 'onboarding',
         canActivate: [onboardingGuard],

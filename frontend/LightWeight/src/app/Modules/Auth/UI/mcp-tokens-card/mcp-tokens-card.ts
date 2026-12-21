@@ -5,6 +5,10 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../../../Environments/Environment';
 import { ConfirmDialog } from '../../../../Shared/confirm-dialog/confirm-dialog';
 import {
+  OAuthApiService,
+  UserOAuthConnectionSummary,
+} from '../../data/oauth-api.service';
+import {
   CreatePersonalAccessTokenResult,
   PersonalAccessTokensApiService,
   PersonalAccessTokenSummary,
@@ -24,7 +28,9 @@ type ExpiryPreset = 'none' | '30d' | '90d' | '365d';
 })
 export class McpTokensCard implements OnInit {
   private api = inject(PersonalAccessTokensApiService);
+  private oauthApi = inject(OAuthApiService);
 
+  connections = signal<UserOAuthConnectionSummary[]>([]);
   tokens = signal<PersonalAccessTokenSummary[]>([]);
   activeTokens = computed(() => this.tokens().filter((t) => t.isActive));
   inactiveTokens = computed(() => this.tokens().filter((t) => !t.isActive));
@@ -38,8 +44,9 @@ export class McpTokensCard implements OnInit {
   expiryPreset: ExpiryPreset = 'none';
 
   createdToken = signal<CreatePersonalAccessTokenResult | null>(null);
-  copiedField = signal<'token' | 'config' | null>(null);
+  copiedField = signal<'url' | 'token' | 'config' | null>(null);
   revoking = signal<PersonalAccessTokenSummary | null>(null);
+  disconnecting = signal<UserOAuthConnectionSummary | null>(null);
 
   mcpUrl = computed(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://tu-dominio.com';
@@ -73,10 +80,14 @@ export class McpTokensCard implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const list = await firstValueFrom(this.api.list());
+      const [list, conns] = await Promise.all([
+        firstValueFrom(this.api.list()),
+        firstValueFrom(this.oauthApi.listConnections()),
+      ]);
       this.tokens.set(list);
+      this.connections.set(conns);
     } catch {
-      this.error.set('No se han podido cargar tus tokens de acceso.');
+      this.error.set('No se han podido cargar tus accesos MCP.');
     } finally {
       this.loading.set(false);
     }
@@ -110,7 +121,7 @@ export class McpTokensCard implements OnInit {
     this.copiedField.set(null);
   }
 
-  async copyText(value: string, field: 'token' | 'config') {
+  async copyText(value: string, field: 'url' | 'token' | 'config') {
     try {
       await navigator.clipboard.writeText(value);
       this.copiedField.set(field);
@@ -125,6 +136,29 @@ export class McpTokensCard implements OnInit {
   askRevoke(token: PersonalAccessTokenSummary) {
     this.error.set(null);
     this.revoking.set(token);
+  }
+
+  askDisconnect(connection: UserOAuthConnectionSummary) {
+    this.error.set(null);
+    this.disconnecting.set(connection);
+  }
+
+  async confirmDisconnect() {
+    const target = this.disconnecting();
+    if (!target || this.busy()) return;
+
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await firstValueFrom(this.oauthApi.disconnect(target.familyId));
+      const conns = await firstValueFrom(this.oauthApi.listConnections());
+      this.connections.set(conns);
+    } catch (err) {
+      this.error.set(this.extractErrorMessage(err, 'No se ha podido desconectar la aplicación.'));
+    } finally {
+      this.busy.set(false);
+      this.disconnecting.set(null);
+    }
   }
 
   async confirmRevoke() {

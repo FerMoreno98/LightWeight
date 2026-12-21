@@ -4,8 +4,21 @@
     <span class="badge badge-neutral">Solo lectura</span>
   </div>
   <p class="text-sm text-muted">
-    Crea un token personal para conectar tu cliente de IA (Claude Code, Gemini CLI, Cursor…) y consultar tus datos de progreso de forma segura.
+    Conecta Claude.ai o ChatGPT directamente con la URL MCP (OAuth 2.1), o crea un token personal para CLIs y editores.
   </p>
+
+  <div class="mt-3 flex items-center gap-2">
+    <code class="min-w-0 flex-1 overflow-x-auto rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-fg">
+      {{ mcpUrl() }}
+    </code>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm shrink-0"
+      (click)="copyText(mcpUrl(), 'url')"
+    >
+      {{ copiedField() === 'url' ? 'Copiada' : 'Copiar URL' }}
+    </button>
+  </div>
 
   @if (createdToken(); as created) {
     <div class="mt-4 rounded-xl border border-accent/40 bg-accent/5 p-4" role="status">
@@ -51,8 +64,43 @@
       <div class="skeleton h-11"></div>
     </div>
   } @else {
+    @if (connections().length > 0) {
+      <div class="mt-5">
+        <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">Apps conectadas (OAuth)</h3>
+        <ul class="mt-2 divide-y divide-line">
+          @for (conn of connections(); track conn.familyId) {
+            <li class="py-2.5 first:pt-0">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="truncate text-sm font-medium text-fg">{{ conn.clientName }}</span>
+                    <span class="badge badge-accent">Conectada</span>
+                  </div>
+                  <p class="mt-0.5 text-xs text-muted">
+                    Conectada el {{ formatDate(conn.connectedAt) }} · Caduca el {{ formatDate(conn.expiresAt) }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm shrink-0 text-danger hover:bg-danger/10"
+                  [disabled]="busy()"
+                  (click)="askDisconnect(conn)"
+                >
+                  Desconectar
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+
+    <div class="mt-5">
+      <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">Tokens personales (CLI)</h3>
+    </div>
+
     @if (activeTokens().length > 0) {
-      <ul class="mt-4 divide-y divide-line">
+      <ul class="mt-2 divide-y divide-line">
         @for (token of activeTokens(); track token.id) {
           <li class="py-2.5 first:pt-0">
             <div class="flex items-center justify-between gap-2">
@@ -172,4 +220,14 @@
   [busy]="busy()"
   (confirmed)="confirmRevoke()"
   (cancelled)="revoking.set(null)"
+/>
+
+<app-confirm-dialog
+  [open]="disconnecting() !== null"
+  [title]="'¿Desconectar ' + (disconnecting()?.clientName ?? '') + '?'"
+  message="Se revocará su sesión OAuth y no podrá renovar el acceso sin volver a autorizarlo."
+  [confirmLabel]="busy() ? 'Desconectando...' : 'Desconectar'"
+  [busy]="busy()"
+  (confirmed)="confirmDisconnect()"
+  (cancelled)="disconnecting.set(null)"
 />
