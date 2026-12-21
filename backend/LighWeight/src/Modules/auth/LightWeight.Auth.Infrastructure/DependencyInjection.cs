@@ -45,9 +45,16 @@ public static class DependencyInjection
             ));
             services.AddScoped<IUserRepository,UserRepository>();
             services.AddScoped<IPersonalAccessTokenRepository, PersonalAccessTokenRepository>();
+            services.AddScoped<IOAuthClientRepository, OAuthClientRepository>();
+            services.AddScoped<IOAuthAuthorizationCodeRepository, OAuthAuthorizationCodeRepository>();
+            services.AddScoped<IOAuthRefreshTokenRepository, OAuthRefreshTokenRepository>();
             services.AddScoped<IAuthUnitOfWork,AuthUnitOfWork>();
             services.AddScoped<ICodeHasher,CodeHasher>();
             services.AddScoped<IPersonalAccessTokenGenerator, PersonalAccessTokenGenerator>();
+            var oauthOptions = new OAuthOptions();
+            configuration.GetSection(OAuthOptions.Section).Bind(oauthOptions);
+            services.AddSingleton<IOAuthSettings>(oauthOptions);
+            services.AddScoped<IOAuthTokenService, OAuthTokenService>();
             services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.Section));
             services.AddScoped<IEmailSender, EmailSender>();
             services.AddScoped<IJwtTokenGenerator,TokenProvider>();

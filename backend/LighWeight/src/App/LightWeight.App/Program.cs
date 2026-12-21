@@ -7,6 +7,7 @@ using LightWeight.App.Exceptions;
 using LightWeight.App.Extensions;
 using LightWeight.Auth.Domain.Aggregates;
 using LightWeight.Auth.Infrastructure;
+using LightWeight.Auth.Infrastructure.Services;
 using LightWeight.BodyMetrics.Infrastructure;
 using LightWeight.Dashboard.Infrastructure;
 using LightWeight.DeviceIntegration.Infrastructure;
@@ -87,11 +88,14 @@ builder.Services.AddAuthorization(options =>
     // Solo agregamos políticas nombradas si las necesitamos
     options.AddPolicy(PatAuthenticationHandler.McpReadPolicy, policy =>
     {
-        policy.AddAuthenticationSchemes(PatAuthenticationHandler.SchemeName);
+        policy.AddAuthenticationSchemes(PatAuthenticationHandler.SchemeName, PatAuthenticationHandler.McpOAuthScheme);
         policy.RequireAuthenticatedUser();
         policy.RequireClaim("scope", PersonalAccessToken.McpReadScope);
     });
 });
+var oauthOptions = new OAuthOptions();
+builder.Configuration.GetSection(OAuthOptions.Section).Bind(oauthOptions);
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -107,7 +111,53 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true
         };
     })
-    .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(PatAuthenticationHandler.SchemeName, _ => { });
+    .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(PatAuthenticationHandler.SchemeName, _ => { })
+    .AddJwtBearer(PatAuthenticationHandler.McpOAuthScheme, options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = OAuthOptions.DeriveMcpSigningKey(builder.Configuration["Jwt:Secret"]!),
+            ValidateIssuer = true,
+            ValidIssuer = oauthOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = oauthOptions.McpResourceUri,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                string? auth = context.Request.Headers.Authorization.FirstOrDefault();
+                if (!string.IsNullOrEmpty(auth)
+                    && auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                    && auth["Bearer ".Length..].TrimStart().StartsWith(PersonalAccessToken.TokenPrefixMarker, StringComparison.Ordinal))
+                {
+                    context.NoResult();
+                }
+                return Task.CompletedTask;
+            },
+            OnTokenValidated = context =>
+            {
+                if (!string.Equals(context.Principal?.FindFirst("token_use")?.Value, OAuthOptions.McpTokenUse, StringComparison.Ordinal))
+                    context.Fail("Invalid token use");
+                return Task.CompletedTask;
+            },
+            OnChallenge = context =>
+            {
+                // Avoid duplicate WWW-Authenticate headers when challenged alongside the "Pat" scheme
+                context.HandleResponse();
+                if (!context.Response.HasStarted)
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    if (string.IsNullOrEmpty(context.Response.Headers.WWWAuthenticate))
+                        context.Response.Headers.WWWAuthenticate = PatAuthenticationHandler.BuildMcpWwwAuthenticateHeader(oauthOptions);
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
 var app = builder.Build();
 // First: everything after it (logs, rate limiting, refresh tokens) sees the user's IP and not the proxy's
 app.UseForwardedHeaders();

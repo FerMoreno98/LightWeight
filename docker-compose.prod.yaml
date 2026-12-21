@@ -50,6 +50,8 @@ services:
       - Jwt__Issuer=LightWeight.Api
       - Jwt__Audience=LightWeight
       - Jwt__AccessTokenExpirationMinutes=15
+      # OAuth 2.1 for remote MCP clients: reuses DOMAIN and derives a separate signing key from Jwt__Secret
+      - OAuth__PublicBaseUrl=https://${DOMAIN}
       # Auth__RefreshCookie__Secure is not set: true by default (HTTPS through Caddy)
       # Optional: without the keys linking FatSecret is off (see .env.example)
       - FatSecret__ConsumerKey=${FATSECRET_CONSUMER_KEY:-}

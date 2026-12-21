@@ -17,6 +17,8 @@ services:
       - Jwt__Issuer=LightWeight.Api
       - Jwt__Audience=LightWeight
       - Jwt__AccessTokenExpirationMinutes=15
+      - OAuth__PublicBaseUrl=http://localhost:5196
+      - OAuth__FrontendBaseUrl=http://localhost:4200
       # Plain http on localhost: the refresh cookie cannot be Secure here (true by default)
       - Auth__RefreshCookie__Secure=false
       # Optional: without the keys linking FatSecret is off (see .env.example)

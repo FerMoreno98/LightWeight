@@ -1,6 +1,7 @@
 
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using LightWeight.Auth.Api;
 using LightWeight.Auth.Api.DTOs;
 using LightWeight.Auth.Application.Commands.LoginOtp.SendOtpCode;
 using LightWeight.Auth.Application.Commands.LoginOtp.VerifyOtpCode;
@@ -33,6 +34,8 @@ public static class AuthModule
         group.MapPost("/tokens",           CreatePersonalAccessToken).RequireAuthorization();
         group.MapDelete("/tokens/{id:guid}", RevokePersonalAccessToken).RequireAuthorization();
 
+        app.MapOAuthEndpoints();
+
         return app;
     }
     private const string OtpSendPolicy = "auth-otp-send";
@@ -49,19 +52,21 @@ public static class AuthModule
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy(OtpSendPolicy, httpContext => PerIp(httpContext, permitLimit: 5));
-            options.AddPolicy(OtpVerifyPolicy, httpContext => PerIp(httpContext, permitLimit: 10));
+            options.AddPolicy(OtpSendPolicy, httpContext => PerIp(httpContext, permitLimit: 5, window: TimeSpan.FromMinutes(10)));
+            options.AddPolicy(OtpVerifyPolicy, httpContext => PerIp(httpContext, permitLimit: 10, window: TimeSpan.FromMinutes(10)));
+            options.AddPolicy(OAuthEndpoints.OAuthRegisterPolicy, httpContext => PerIp(httpContext, permitLimit: 15, window: TimeSpan.FromMinutes(10)));
+            options.AddPolicy(OAuthEndpoints.OAuthTokenPolicy, httpContext => PerIp(httpContext, permitLimit: 60, window: TimeSpan.FromMinutes(1)));
         });
         return services;
     }
 
-    private static RateLimitPartition<string> PerIp(HttpContext httpContext, int permitLimit) =>
+    private static RateLimitPartition<string> PerIp(HttpContext httpContext, int permitLimit, TimeSpan window) =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = permitLimit,
-                Window = TimeSpan.FromMinutes(10),
+                Window = window,
                 QueueLimit = 0,
             });
 

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using LightWeight.Auth.Application.Queries.PersonalAccessTokens.ValidatePersonalAccessToken;
 using LightWeight.Auth.Domain.Aggregates;
+using LightWeight.Auth.Domain.Services;
 using LightWeight.shared.Mediator;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -16,20 +17,24 @@ namespace LightWeight.App.Authentication;
 public sealed class PatAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     public const string SchemeName = "Pat";
+    public const string McpOAuthScheme = "McpOAuth";
     public const string McpReadPolicy = "McpRead";
     private const string BearerPrefix = "Bearer ";
 
     private readonly IMediator _mediator;
+    private readonly IOAuthSettings _oauthSettings;
 
     public PatAuthenticationHandler
     (
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        IMediator mediator
+        IMediator mediator,
+        IOAuthSettings oauthSettings
     ) : base(options, logger, encoder)
     {
         _mediator = mediator;
+        _oauthSettings = oauthSettings;
     }
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -70,7 +75,10 @@ public sealed class PatAuthenticationHandler : AuthenticationHandler<Authenticat
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        Response.Headers.WWWAuthenticate = "Bearer realm=\"LightWeight MCP\"";
+        Response.Headers.WWWAuthenticate = BuildMcpWwwAuthenticateHeader(_oauthSettings);
         return base.HandleChallengeAsync(properties);
     }
+
+    public static string BuildMcpWwwAuthenticateHeader(IOAuthSettings settings)
+        => $"Bearer realm=\"LightWeight MCP\", resource_metadata=\"{settings.Issuer}/.well-known/oauth-protected-resource/api/mcp\", scope=\"{PersonalAccessToken.McpReadScope}\"";
 }

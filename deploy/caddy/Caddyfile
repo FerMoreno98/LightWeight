@@ -15,6 +15,11 @@
 		-Server
 	}
 
+	# OAuth 2.1 discovery metadata (RFC 9728 / RFC 8414) for remote MCP clients (Claude.ai, ChatGPT...)
+	handle /.well-known/* {
+		reverse_proxy api:8080
+	}
+
 	# The API. Caddy adds X-Forwarded-For / X-Forwarded-Proto with the user's IP and https
 	handle /api/* {
 		# Stop oversized request bodies at the proxy before they reach Kestrel
