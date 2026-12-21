@@ -26,6 +26,7 @@ export const TECHNIQUE_LABELS: Record<AdvancedTechnique, string> = {
   DropSet: 'Drop set',
   Cluster: 'Cluster',
   MyoRep: 'Myo-reps',
+  RestPause: 'Rest-pause',
 };
 
 const DATE_FORMAT = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });

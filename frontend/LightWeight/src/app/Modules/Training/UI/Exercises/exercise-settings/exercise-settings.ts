@@ -33,6 +33,7 @@ export class ExerciseSettings {
   isDropset = false;
   isCluster = false;
   isMyoRep = false;
+  isRestPause = false;
   expectedRPE: number | null = null;
   series: number | null = 1;
   emphasizedMuscleGroups: number[] = [];
@@ -65,6 +66,7 @@ export class ExerciseSettings {
         this.isDropset = set.technique === 'DropSet';
         this.isCluster = set.technique === 'Cluster';
         this.isMyoRep = set.technique === 'MyoRep';
+        this.isRestPause = set.technique === 'RestPause';
         this.emphasizedMuscleGroups = set.aimMuscleGroups
           .map(muscle => (MUSCLE_GROUPS as string[]).indexOf(muscle))
           .filter(index => index !== -1);
@@ -132,6 +134,14 @@ export class ExerciseSettings {
       : [...this.emphasizedMuscleGroups, group];
   }
 
+  /** Keeps techniques mutually exclusive: turning one on clears the rest */
+  onTechniqueChange(technique: 'DropSet' | 'Cluster' | 'MyoRep' | 'RestPause', checked: boolean){
+    this.isDropset = technique === 'DropSet' && checked;
+    this.isCluster = technique === 'Cluster' && checked;
+    this.isMyoRep = technique === 'MyoRep' && checked;
+    this.isRestPause = technique === 'RestPause' && checked;
+  }
+
   backToExercises(){
     if (this.isEditMode){
       this.backToSets();
@@ -143,6 +153,7 @@ export class ExerciseSettings {
     this.isDropset = false;
     this.isCluster = false;
     this.isMyoRep = false;
+    this.isRestPause = false;
     this.expectedRPE = null;
     this.series = 1;
     this.emphasizedMuscleGroups = [];
@@ -166,7 +177,8 @@ export class ExerciseSettings {
           this.isCluster,
           this.isMyoRep,
           aimMuscleGroups,
-          this.expectedRPE!
+          this.expectedRPE!,
+          this.isRestPause
         )
       : await this.store.CreateTemplateSet(
           this.selectedExercise.id,
@@ -178,7 +190,8 @@ export class ExerciseSettings {
           this.isMyoRep,
           aimMuscleGroups,
           this.expectedRPE!,
-          this.series!
+          this.series!,
+          this.isRestPause
         );
 
     if (success){

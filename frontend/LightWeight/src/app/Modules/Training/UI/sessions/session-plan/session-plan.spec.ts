@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { PerformedSet, PreviousExercise, Session, SessionWorkout, Set, SetValues, TrainingLocation } from '../../../data/training-api.service';
+import { AdvancedTechnique, PerformedSet, PreviousExercise, Session, SessionWorkout, Set, SetValues, TrainingLocation } from '../../../data/training-api.service';
 import { TrainingStore } from '../../../state/training.store';
 import { SessionPlan } from './session-plan';
 
-const planned = (id: string, exerciseId: string, exerciseName: string, min: number, max: number, rpe: number, superSetGroupId: string | null = null): Set => ({
+const planned = (id: string, exerciseId: string, exerciseName: string, min: number, max: number, rpe: number, superSetGroupId: string | null = null, technique: AdvancedTechnique | null = null): Set => ({
   id, exerciseId, exerciseName, repetitionRangeMin: min, repetitionRangeMax: max, expectedRPE: rpe,
-  technique: null, superSetGroupId, aimMuscleGroups: ['Quads'],
+  technique, superSetGroupId, aimMuscleGroups: ['Quads'],
 });
 
 /** Store with the plan of a session in memory: registering, correcting and removing sets change the workout */
@@ -86,25 +86,41 @@ class FakeStore {
   }
   ClearError() { this.error.set(null); }
 
-  async RegisterSet(_templateSessionId: string, _sessionId: string, templateSetId: string | null, superSetGroupId: string | null, values: SetValues) {
-    this.calls.push({ method: 'RegisterSet', args: [templateSetId, superSetGroupId, values] });
+  async RegisterSet(_templateSessionId: string, _sessionId: string, templateSetId: string | null, superSetGroupId: string | null, values: SetValues, parentSetId: string | null = null) {
+    this.calls.push({ method: 'RegisterSet', args: parentSetId ? [templateSetId, superSetGroupId, values, parentSetId] : [templateSetId, superSetGroupId, values] });
     if (this.offline) return false;
-    const name = this.sets().find(s => s.exerciseId === values.exerciseId)?.exerciseName ?? '';
-    this.setPerformed([...this.performed(), { id: `done-${this.nextId++}`, exerciseName: name, templateSetId, superSetGroupId, ...values }]);
+    const parent = parentSetId ? this.performed().find(s => s.id === parentSetId) : null;
+    const exerciseId = parent ? parent.exerciseId : values.exerciseId;
+    const name = parent ? parent.exerciseName : (this.sets().find(s => s.exerciseId === exerciseId)?.exerciseName ?? '');
+    this.setPerformed([
+      ...this.performed(),
+      {
+        id: `done-${this.nextId++}`,
+        exerciseId,
+        exerciseName: name,
+        templateSetId: parent ? parent.templateSetId : templateSetId,
+        superSetGroupId: parent ? parent.superSetGroupId : superSetGroupId,
+        parentSetId,
+        repetitions: values.repetitions,
+        weight: values.weight,
+        rpe: parent ? 10 : values.rpe,
+        isBodyWeight: values.isBodyWeight,
+      },
+    ]);
     return true;
   }
 
   async UpdateSet(_templateSessionId: string, _sessionId: string, setId: string, values: SetValues) {
     this.calls.push({ method: 'UpdateSet', args: [setId, values] });
     if (this.offline) return false;
-    this.setPerformed(this.performed().map(s => s.id === setId ? { ...s, ...values } : s));
+    this.setPerformed(this.performed().map(s => s.id === setId ? { ...s, ...values, rpe: s.parentSetId ? 10 : values.rpe } : s));
     return true;
   }
 
   async RemoveSet(_templateSessionId: string, _sessionId: string, setId: string) {
     this.calls.push({ method: 'RemoveSet', args: [setId] });
     if (this.offline) return false;
-    this.setPerformed(this.performed().filter(s => s.id !== setId));
+    this.setPerformed(this.performed().filter(s => s.id !== setId && s.parentSetId !== setId));
     return true;
   }
 }
@@ -142,7 +158,7 @@ describe('SessionPlan', () => {
     const superset = page.cards()[1];
 
     expect(superset.kind).toBe('superset');
-    const lines = superset.entries.map(e => e.kind === 'divider' ? e.label : `${e.row.label}:${e.row.planned!.id}`);
+    const lines = superset.entries.map(e => e.kind === 'row' ? `${e.row.label}:${e.row.planned!.id}` : e.label);
     expect(lines).toEqual(['Ronda 1', 'A1:le1', 'A2:lc1', 'Ronda 2', 'A1:le2', 'A2:lc2']);
   });
 
@@ -289,5 +305,78 @@ describe('SessionPlan', () => {
 
     const card = page.cards()[0];
     expect(card.kind === 'exercise' && card.heading.previousNote).toBe('Anterior de Soria');
+  });
+
+  it('pre-shows previous mini-sets as locked rows until the main set is done, then lets you log or add more flexibly (but not on cluster)', async () => {
+    const { page, store } = await render();
+    store.sets.set([
+      planned('lr1', 'lat', 'Elevaciones laterales', 12, 15, 9, null, 'MyoRep'),
+      planned('cl1', 'ohp', 'Press militar', 6, 8, 9, null, 'Cluster'),
+    ]);
+    store.previousPerformance.set({
+      lat: {
+        exerciseId: 'lat', performedAt: '2026-11-11T17:30:00Z',
+        sets: [{
+          repetitions: 15, weight: 10, rpe: 9, isBodyWeight: false,
+          miniSets: [
+            { repetitions: 5, weight: 10, rpe: 10, isBodyWeight: false },
+            { repetitions: 4, weight: 10, rpe: 10, isBodyWeight: false },
+          ],
+        }],
+      },
+      ohp: {
+        exerciseId: 'ohp', performedAt: '2026-11-11T17:30:00Z',
+        sets: [{ repetitions: 6, weight: 50, rpe: 9, isBodyWeight: false }],
+      },
+    });
+
+    // Before completing the main set, previous mini-sets are already visible as reference (locked) and there is no "+ Añadir" button yet
+    const beforeRows = page.rowsOf(page.items()[0]);
+    expect(beforeRows).toHaveLength(3); // main + 2 previous mini-sets
+    expect(beforeRows[1].miniSet?.parentSetId).toBeNull();
+    expect(page.viewOf(beforeRows[1])).toMatchObject({ previous: '10×5', rpe: '10', hint: { rpe: false } });
+    expect(page.viewOf(beforeRows[2])).toMatchObject({ previous: '10×4', rpe: '10', hint: { rpe: false } });
+    // Tapping a locked mini-set before the main set does nothing
+    await page.toggle(beforeRows[1]);
+    expect(store.calls).toEqual([]);
+    const beforeCard = page.cards()[0];
+    expect(beforeCard.kind === 'exercise' && beforeCard.entries.some(e => e.kind === 'mini-action')).toBe(false);
+
+    // Complete main MyoRep set and Cluster set
+    await page.toggle(page.rowsOf(page.items()[0])[0]);
+    await page.toggle(page.rowsOf(page.items()[1])[0]);
+
+    // MyoRep unlocks the 2 suggested mini-sets and exposes "+ Añadir miniserie"; Cluster does not
+    const myoCard = page.cards()[0];
+    const clusterCard = page.cards()[1];
+    expect(myoCard.kind === 'exercise' && myoCard.entries.some(e => e.kind === 'mini-action' && e.label === '+ Añadir miniserie')).toBe(true);
+    expect(clusterCard.kind === 'exercise' && clusterCard.entries.some(e => e.kind === 'mini-action')).toBe(false);
+
+    // Mark first suggested mini-set done in one tap (10×5 @ 10)
+    const mini1 = page.rowsOf(page.items()[0])[1];
+    expect(mini1.miniSet?.parentSetId).toBe('done-1');
+    await page.toggle(mini1);
+    expect(store.calls.at(-1)).toEqual({
+      method: 'RegisterSet',
+      args: [null, null, { exerciseId: 'lat', weight: 10, repetitions: 5, rpe: 10, isBodyWeight: false }, 'done-1'],
+    });
+    expect(page.progress().done).toBe(3); // main myo-rep + mini-set #1 + cluster
+    // Second suggested mini-set stays ready right underneath; leaving it unmarked does not warn on finish
+    expect(page.rowsOf(page.items()[0])).toHaveLength(3);
+    expect(page.uncheckedPlanned()).toBe(0);
+
+    // Add a 3rd mini-set beyond last week's 2: tapping ✓ opens sheet focused on repetitions
+    page.addMiniSet('lr1');
+    const mini3 = page.rowsOf(page.items()[0])[3];
+    await page.toggle(mini3);
+    expect(page.sheet()?.row.key).toBe(mini3.key);
+    expect(page.sheet()?.field).toBe('repetitions');
+    await page.saveSheet({ weight: 10, repetitions: 3, rpe: 10 });
+    expect(page.rowsOf(page.items()[0])).toHaveLength(4);
+
+    // When the session is finished, only performed mini-sets remain (unperformed suggestions disappear)
+    const workout = store.sessionWorkout()!;
+    store.sessionWorkout.set({ ...workout, session: { ...workout.session!, finishedAt: '2026-11-18T18:40:00Z', duration: '01:10:00' } });
+    expect(page.rowsOf(page.items()[0])).toHaveLength(3); // main + 2 performed mini-sets
   });
 });

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, Injector, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DraftValues, SetRow, completeValues, formatShortSet, targetLabel } from '../session-workout.model';
+import { DraftValues, SetRow, completeValues, formatShortSet, miniSetNoun, targetLabel } from '../session-workout.model';
+import { TECHNIQUE_LABELS } from '../../shared/cycle-format';
 import { SetField } from '../set-table/set-table';
 
 interface SheetField {
@@ -42,14 +43,22 @@ const FIELDS: SheetField[] = [
           <span class="mx-auto h-1 w-10 rounded-full bg-line-strong sm:hidden" aria-hidden="true"></span>
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="eyebrow">Serie {{ row.position }}{{ row.planned ? '' : ' · extra' }}</p>
+              <p class="eyebrow">
+                @if (row.miniSet; as mini) {
+                  {{ miniSetHeading(mini) }}
+                } @else {
+                  Serie {{ row.position }}{{ row.planned ? '' : ' · extra' }}
+                }
+              </p>
               <h2 id="set-sheet-title" class="mt-0.5 break-words font-display text-2xl font-bold uppercase leading-tight text-fg">{{ row.exerciseName }}</h2>
             </div>
             <button type="button" class="btn btn-ghost btn-sm -mr-2" (click)="dismiss()">Cerrar</button>
           </div>
 
           <div class="flex flex-wrap gap-1.5">
-            @if (row.target; as target) {
+            @if (row.miniSet; as mini) {
+              <span class="badge badge-accent">{{ techniqueLabel(mini.technique) }} · Al fallo (RPE 10)</span>
+            } @else if (row.target; as target) {
               <span class="badge badge-accent">Objetivo {{ targetText(row) }}</span>
             } @else {
               <span class="badge badge-neutral">Fuera del plan</span>
@@ -59,7 +68,7 @@ const FIELDS: SheetField[] = [
             }
           </div>
 
-          @for (field of fields; track field.key) {
+          @for (field of visibleFields(); track field.key) {
             <div>
               <label [for]="'set-sheet-' + field.key" class="mb-1 flex items-baseline justify-between text-xs font-semibold text-muted">
                 {{ field.label }}
@@ -90,8 +99,16 @@ const FIELDS: SheetField[] = [
             @if (row.previous) {
               <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="sameAsPrevious()">Como la otra vez</button>
             }
-            <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(2.5)">+2,5 kg</button>
-            <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(5)">+5 kg</button>
+            @if (row.miniSet?.technique === 'DropSet') {
+              <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(-2.5)">−2,5 kg</button>
+              <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(-5)">−5 kg</button>
+            } @else if (row.miniSet) {
+              <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(-2.5)">−2,5 kg</button>
+              <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(2.5)">+2,5 kg</button>
+            } @else {
+              <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(2.5)">+2,5 kg</button>
+              <button type="button" class="min-h-9 rounded-full border border-line-strong px-3 text-xs font-semibold text-soft transition hover:border-accent hover:text-fg" (click)="addWeight(5)">+5 kg</button>
+            }
           </div>
 
           <label class="inline-flex min-h-9 items-center gap-2 text-sm text-soft">
@@ -101,12 +118,19 @@ const FIELDS: SheetField[] = [
           </label>
 
           @if (showErrors() && !valid()) {
-            <p class="text-sm text-danger" role="alert">Faltan datos: el peso, unas repeticiones enteras y un RPE entre 1 y 10.</p>
+            <p class="text-sm text-danger" role="alert">
+              {{ row.miniSet ? 'Faltan datos: el peso y unas repeticiones enteras.' : 'Faltan datos: el peso, unas repeticiones enteras y un RPE entre 1 y 10.' }}
+            </p>
           }
 
-          <button type="submit" class="btn btn-primary min-h-13 w-full">
-            {{ done() ? 'Guardar cambios' : 'Marcar hecha' }}
-          </button>
+          <div class="flex gap-2">
+            @if (row.miniSet && !done()) {
+              <button type="button" class="btn btn-secondary min-h-13" (click)="remove.emit()">Quitar</button>
+            }
+            <button type="submit" class="btn btn-primary min-h-13 flex-1">
+              {{ done() ? 'Guardar cambios' : 'Marcar hecha' }}
+            </button>
+          </div>
         </form>
       </div>
     }
@@ -125,14 +149,20 @@ export class SetSheet {
   save = output<DraftValues>();
   /** Closed without saving: what was typed stays as a draft */
   closed = output<DraftValues>();
+  /** Removes an uncompleted draft mini-set row */
+  remove = output<void>();
 
   readonly fields = FIELDS;
+  visibleFields = computed(() => this.row()?.miniSet ? FIELDS.filter(f => f.key !== 'rpe') : FIELDS);
   private host = inject(ElementRef<HTMLElement>);
   private injector = inject(Injector);
 
   values = signal<DraftValues>({});
   showErrors = signal(false);
-  valid = computed(() => completeValues(this.values()) !== null);
+  valid = computed(() => {
+    const v = this.row()?.miniSet ? { ...this.values(), rpe: 10 } : this.values();
+    return completeValues(v) !== null;
+  });
 
   constructor() {
     // Filled again each time another set is opened, and the chosen field is focused
@@ -140,9 +170,10 @@ export class SetSheet {
       const row = this.row();
       if (!row) return;
       untracked(() => {
-        this.values.set({ ...this.initial() });
+        this.values.set(row.miniSet ? { ...this.initial(), rpe: 10 } : { ...this.initial() });
         this.showErrors.set(false);
-        const field = this.focusField();
+        const requested = this.focusField();
+        const field = row.miniSet && requested === 'rpe' ? 'repetitions' : requested;
         afterNextRender(() => {
           const input = this.host.nativeElement.querySelector(`#set-sheet-${field}`) as HTMLInputElement | null;
           input?.focus();
@@ -164,7 +195,7 @@ export class SetSheet {
   }
 
   addWeight(amount: number) {
-    this.values.update(v => ({ ...v, weight: Math.round(((v.weight ?? 0) + amount) * 100) / 100 }));
+    this.values.update(v => ({ ...v, weight: Math.max(0, Math.round(((v.weight ?? 0) + amount) * 100) / 100) }));
   }
 
   setBodyWeight(isBodyWeight: boolean) {
@@ -181,11 +212,20 @@ export class SetSheet {
       this.showErrors.set(true);
       return;
     }
-    this.save.emit(this.values());
+    const payload = this.row()?.miniSet ? { ...this.values(), rpe: 10 } : this.values();
+    this.save.emit(payload);
   }
 
   dismiss() {
     if (this.row()) this.closed.emit(this.values());
+  }
+
+  miniSetHeading(mini: NonNullable<SetRow['miniSet']>): string {
+    return `${miniSetNoun(mini.technique)} ${mini.index} · Serie ${mini.parentPosition}`;
+  }
+
+  techniqueLabel(technique: NonNullable<SetRow['miniSet']>['technique']): string {
+    return TECHNIQUE_LABELS[technique];
   }
 
   targetText(row: SetRow): string {

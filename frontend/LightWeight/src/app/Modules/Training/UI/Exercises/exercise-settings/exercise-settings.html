@@ -239,17 +239,19 @@
               <label class="flex items-center gap-2 text-sm text-soft">
                 <input
                   type="checkbox"
-                  [(ngModel)]="isDropset"
+                  [ngModel]="isDropset"
+                  (ngModelChange)="onTechniqueChange('DropSet', $event)"
                   name="isDropset"
                   class="h-4 w-4 rounded border-line-strong bg-canvas text-accent focus:ring-accent/20"
                 />
-                Dropset
+                Drop set
               </label>
 
               <label class="flex items-center gap-2 text-sm text-soft">
                 <input
                   type="checkbox"
-                  [(ngModel)]="isCluster"
+                  [ngModel]="isCluster"
+                  (ngModelChange)="onTechniqueChange('Cluster', $event)"
                   name="isCluster"
                   class="h-4 w-4 rounded border-line-strong bg-canvas text-accent focus:ring-accent/20"
                 />
@@ -259,11 +261,23 @@
               <label class="flex items-center gap-2 text-sm text-soft">
                 <input
                   type="checkbox"
-                  [(ngModel)]="isMyoRep"
+                  [ngModel]="isMyoRep"
+                  (ngModelChange)="onTechniqueChange('MyoRep', $event)"
                   name="isMyoRep"
                   class="h-4 w-4 rounded border-line-strong bg-canvas text-accent focus:ring-accent/20"
                 />
-                Myo-rep
+                Myo-reps
+              </label>
+
+              <label class="flex items-center gap-2 text-sm text-soft">
+                <input
+                  type="checkbox"
+                  [ngModel]="isRestPause"
+                  (ngModelChange)="onTechniqueChange('RestPause', $event)"
+                  name="isRestPause"
+                  class="h-4 w-4 rounded border-line-strong bg-canvas text-accent focus:ring-accent/20"
+                />
+                Rest-pause
               </label>
             </div>
 

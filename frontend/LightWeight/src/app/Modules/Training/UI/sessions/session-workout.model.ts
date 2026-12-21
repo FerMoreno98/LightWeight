@@ -44,9 +44,23 @@ export interface RowValues {
 /** Values typed in a row that has not been marked done yet (any of them may be missing) */
 export type DraftValues = Partial<RowValues>;
 
-/** A row of the table of an exercise: a planned set or an extra one, done today or not */
+/** Link of a mini-set row (drop, myo-rep, rest-pause) to its main performed set */
+export interface MiniSetContext {
+  /** Planned templateSetId of the parent row (stable key for browser drafts) */
+  parentTemplateSetId: string;
+  /** Performed id of the parent set (sent to the API as parentSetId; null until the main set is saved) */
+  parentSetId: string | null;
+  /** 1-based position of the parent set in its exercise */
+  parentPosition: number;
+  /** 1-based index of this mini-set under its parent (1, 2, 3...) */
+  index: number;
+  /** Technique of the parent set */
+  technique: AdvancedTechnique;
+}
+
+/** A row of the table of an exercise: a planned set, a mini-set, or an extra one, done today or not */
 export interface SetRow {
-  /** Stable id of the row: "p-{templateSetId}" or "x-{ownerKey}-{n}" */
+  /** Stable id of the row: "p-{templateSetId}", "m-{templateSetId}-{n}" or "x-{ownerKey}-{n}" */
   key: string;
   /** Item (exercise of the session) the row belongs to */
   ownerKey: string;
@@ -64,6 +78,25 @@ export interface SetRow {
   target: RowTarget | null;
   /** Values of the row before it in the same exercise today, as a fallback for the weight */
   prior: RowValues | null;
+  /** Present when this row is a flexible mini-set (drop, myo-rep, rest-pause) following a main set */
+  miniSet?: MiniSetContext;
+}
+
+/** Drop set, myo-reps and rest-pause support flexible mini-sets after the main set; cluster is logged like a normal set */
+export function supportsMiniSets(technique: AdvancedTechnique | null | undefined): boolean {
+  return technique === 'DropSet' || technique === 'MyoRep' || technique === 'RestPause';
+}
+
+export function miniSetNoun(technique: AdvancedTechnique): string {
+  if (technique === 'DropSet') return 'Drop';
+  if (technique === 'RestPause') return 'Rest-pause';
+  return 'Miniserie';
+}
+
+export function miniSetActionLabel(technique: AdvancedTechnique): string {
+  if (technique === 'DropSet') return '+ Añadir drop';
+  if (technique === 'RestPause') return '+ Añadir rest-pause';
+  return '+ Añadir miniserie';
 }
 
 export function targetOf(set: Set): RowTarget {
@@ -102,13 +135,14 @@ export function schemeOf(targets: RowTarget[]): string {
 
 /**
  * What a row saves when it is marked done without opening it: what was typed, and for the rest the previous time
- * (weight and reps), the planned RPE, and the weight of the set before today when there is no previous time
+ * (weight and reps), the planned RPE (always 10 for mini-sets taken to failure), and the weight of the set before
+ * today when there is no previous time
  */
 export function defaultValues(row: SetRow, draft: DraftValues | undefined): DraftValues {
   return {
     weight: draft?.weight ?? row.previous?.weight ?? row.prior?.weight,
     repetitions: draft?.repetitions ?? row.previous?.repetitions,
-    rpe: draft?.rpe ?? row.target?.rpe ?? row.previous?.rpe,
+    rpe: row.miniSet ? 10 : (draft?.rpe ?? row.target?.rpe ?? row.previous?.rpe),
     isBodyWeight: draft?.isBodyWeight ?? row.previous?.isBodyWeight ?? row.prior?.isBodyWeight ?? false,
   };
 }

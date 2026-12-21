@@ -14,7 +14,7 @@ import { RestStart, RestTimer } from '../rest-timer/rest-timer';
 import {
   DraftValues, ExtraGroup, PlannedBlock, RowValues, SetRow, WorkoutItem,
   compareSet, completeValues, defaultValues, formatDuration, formatLoad, formatNumber, formatShortSet, formatTime,
-  schemeOf, targetLabel, targetOf, targetTranches, valuesOf,
+  miniSetActionLabel, miniSetNoun, schemeOf, supportsMiniSets, targetLabel, targetOf, targetTranches, valuesOf,
 } from '../session-workout.model';
 
 /** Exercise chosen in this screen to replace the planned one of a block */
@@ -31,6 +31,8 @@ interface StoredDrafts {
   values: Record<string, DraftValues>;
   /** Empty extra rows of each exercise, by item key */
   extraRows: Record<string, number>;
+  /** Desired total mini-set rows (recorded + empty) per planned set, overriding the previous session's count */
+  miniTargets: Record<string, number>;
   /** Extra exercises added in this screen that have no set yet */
   added: Replacement[];
 }
@@ -59,7 +61,7 @@ export type SessionCard =
 
 const OVERRIDES_STORAGE_KEY = 'lightweight.session-supersets.';
 const DRAFTS_STORAGE_KEY = 'lightweight.session-drafts.';
-const EMPTY_DRAFTS: StoredDrafts = { values: {}, extraRows: {}, added: [] };
+const EMPTY_DRAFTS: StoredDrafts = { values: {}, extraRows: {}, miniTargets: {}, added: [] };
 
 /**
  * A session of the week as a table per exercise: one row per set with the previous time, kg, reps, RPE and ✓.
@@ -119,8 +121,17 @@ export class SessionPlan {
     })));
 
   private performed = computed(() => this.session()?.sets ?? []);
+  /** Main performed set covering each planned set (excludes mini-sets, which share their parent's templateSetId) */
   private performedByPlannedSet = computed(() =>
-    new Map(this.performed().filter(s => s.templateSetId).map(s => [s.templateSetId!, s])));
+    new Map(this.performed().filter(s => s.templateSetId && !s.parentSetId).map(s => [s.templateSetId!, s])));
+  /** Performed mini-sets grouped by their parent performed set id, in registration order */
+  private miniSetsByParentId = computed(() => {
+    const byParent = new Map<string, PerformedSet[]>();
+    for (const set of this.performed().filter(s => s.parentSetId)) {
+      byParent.set(set.parentSetId!, [...(byParent.get(set.parentSetId!) ?? []), set]);
+    }
+    return byParent;
+  });
 
   /** Replacements chosen in this screen, by block index. They apply to the sets not recorded yet */
   private replacements = signal<Record<number, Replacement>>({});
@@ -131,7 +142,7 @@ export class SessionPlan {
   /** Extra sets of each exercise, in the order they were recorded */
   private extraSetsByExercise = computed(() => {
     const byExercise = new Map<string, PerformedSet[]>();
-    for (const set of this.performed().filter(s => !s.templateSetId)) {
+    for (const set of this.performed().filter(s => !s.templateSetId && !s.parentSetId)) {
       byExercise.set(set.exerciseId, [...(byExercise.get(set.exerciseId) ?? []), set]);
     }
     return byExercise;
@@ -377,6 +388,17 @@ export class SessionPlan {
     return set ? valuesOf(set) : null;
   }
 
+  private previousMiniSetsOf(exerciseId: string, mainIndex: number): RowValues[] {
+    return (this.store.previousPerformance()[exerciseId]?.sets[mainIndex]?.miniSets ?? []).map(valuesOf);
+  }
+
+  /** Total mini-set rows shown for a planned technique set (recorded + suggested from last time + added manually) */
+  private targetMiniCount(templateSetId: string, recordedCount: number, previousCount: number): number {
+    if (this.isFinished()) return recordedCount;
+    const explicit = this.drafts().miniTargets[templateSetId];
+    return Math.max(recordedCount, explicit !== undefined ? explicit : previousCount);
+  }
+
   /** Performed extra sets shown in the table of an item */
   private extraSetsOf(item: WorkoutItem): PerformedSet[] {
     if (item.kind === 'extra') return item.group.sets;
@@ -384,31 +406,62 @@ export class SessionPlan {
     return this.planOwnerOf(exerciseId) === item.key ? this.extraSetsByExercise().get(exerciseId) ?? [] : [];
   }
 
-  /** Rows of an item: its planned sets, then its extra sets (recorded, then empty ones added here) */
+  /** Rows of an item: each planned set (followed by its mini-sets, if any), then its extra sets */
   rowsOf(item: WorkoutItem): SetRow[] {
     const exercise = this.itemExercise(item);
     const rows: SetRow[] = [];
-    let prior: RowValues | null = null;
-    const push = (row: Omit<SetRow, 'prior' | 'label'>) => {
-      rows.push({ ...row, prior, label: null });
-      const view = this.valuesShown(rows.at(-1)!);
-      if (view) prior = view;
+    let priorMain: RowValues | null = null;
+    const pushMain = (row: Omit<SetRow, 'prior' | 'label'>): SetRow => {
+      const full: SetRow = { ...row, prior: priorMain, label: null };
+      rows.push(full);
+      const view = this.valuesShown(full);
+      if (view) priorMain = view;
+      return full;
     };
 
     if (item.kind === 'plan') {
       item.block.sets.forEach((planned, i) => {
         const performed = this.performedByPlannedSet().get(planned.id) ?? null;
         const exerciseId = performed?.exerciseId ?? exercise.exerciseId;
-        push({
+        const exerciseName = performed ? performed.exerciseName || exercise.exerciseName : exercise.exerciseName;
+        const mainRow = pushMain({
           key: `p-${planned.id}`, ownerKey: item.key, position: i + 1,
-          exerciseId, exerciseName: performed ? performed.exerciseName || exercise.exerciseName : exercise.exerciseName,
+          exerciseId, exerciseName,
           planned, performed, previous: this.previousOf(exerciseId, i), target: targetOf(planned),
         });
+
+        if (supportsMiniSets(planned.technique)) {
+          const recordedMinis = performed ? (this.miniSetsByParentId().get(performed.id) ?? []) : [];
+          const prevMinis = this.previousMiniSetsOf(exerciseId, i);
+          const totalMinis = this.targetMiniCount(planned.id, recordedMinis.length, prevMinis.length);
+          let miniPrior: RowValues | null = this.valuesShown(mainRow);
+          for (let j = 0; j < totalMinis; j++) {
+            const miniPerformed = recordedMinis[j] ?? null;
+            const miniRow: SetRow = {
+              key: `m-${planned.id}-${j}`, ownerKey: item.key, position: i + 1, label: null,
+              exerciseId, exerciseName,
+              planned: null, performed: miniPerformed,
+              previous: prevMinis[j] ?? null,
+              target: null,
+              prior: miniPrior,
+              miniSet: {
+                parentTemplateSetId: planned.id,
+                parentSetId: performed?.id ?? null,
+                parentPosition: i + 1,
+                index: j + 1,
+                technique: planned.technique!,
+              },
+            };
+            rows.push(miniRow);
+            const shown = this.valuesShown(miniRow);
+            if (shown) miniPrior = shown;
+          }
+        }
       });
     }
-    const base = rows.length;
+    const base = item.kind === 'plan' ? item.block.sets.length : 0;
     const extras = this.extraSetsOf(item);
-    extras.forEach((performed, j) => push({
+    extras.forEach((performed, j) => pushMain({
       key: `x-${item.key}-${j}`, ownerKey: item.key, position: base + j + 1,
       exerciseId: performed.exerciseId, exerciseName: performed.exerciseName || exercise.exerciseName,
       planned: null, performed, previous: this.previousOf(performed.exerciseId, base + j), target: null,
@@ -416,7 +469,7 @@ export class SessionPlan {
     const empty = this.canRecord() ? this.drafts().extraRows[item.key] ?? 0 : 0;
     for (let d = 0; d < empty; d++) {
       const j = extras.length + d;
-      push({
+      pushMain({
         key: `x-${item.key}-${j}`, ownerKey: item.key, position: base + j + 1,
         exerciseId: exercise.exerciseId, exerciseName: exercise.exerciseName,
         planned: null, performed: null, previous: this.previousOf(exercise.exerciseId, base + j), target: null,
@@ -441,15 +494,15 @@ export class SessionPlan {
     const isBodyWeight = typed.isBodyWeight ?? row.previous?.isBodyWeight ?? row.prior?.isBodyWeight ?? false;
     const hintWeight = row.previous?.weight ?? row.prior?.weight;
     const hintReps = row.target ? `${row.target.min}–${row.target.max}` : row.previous ? String(row.previous.repetitions) : '—';
-    const hintRpe = row.target ? formatNumber(row.target.rpe) : '—';
+    const hintRpe = row.miniSet ? '10' : row.target ? formatNumber(row.target.rpe) : '—';
     return {
       done,
       comparison: this.isFinished() ? this.comparisonOf(row) : undefined,
       status: change && change.op !== 'remove' ? change.status : null,
       weight: typed.weight !== undefined ? formatLoad(typed.weight, isBodyWeight) : hintWeight !== undefined ? formatLoad(hintWeight, isBodyWeight) : '—',
       repetitions: typed.repetitions !== undefined ? String(typed.repetitions) : hintReps,
-      rpe: typed.rpe !== undefined ? formatNumber(typed.rpe) : hintRpe,
-      hint: { weight: typed.weight === undefined, repetitions: typed.repetitions === undefined, rpe: typed.rpe === undefined },
+      rpe: row.miniSet ? '10' : typed.rpe !== undefined ? formatNumber(typed.rpe) : hintRpe,
+      hint: { weight: typed.weight === undefined, repetitions: typed.repetitions === undefined, rpe: row.miniSet ? false : typed.rpe === undefined },
       previous: row.previous ? formatShortSet(row.previous) : '—',
     };
   }
@@ -458,14 +511,15 @@ export class SessionPlan {
   private comparisonOf(row: SetRow): RowView['comparison'] {
     if (!row.performed) return { today: '—', rpe: null, change: 'Saltada', trend: 'skipped' };
     const today = valuesOf(row.performed);
-    return { today: formatShortSet(today), rpe: formatNumber(today.rpe), ...compareSet(today, row.previous, row.planned?.technique ?? null) };
+    const technique = row.planned?.technique ?? row.miniSet?.technique ?? null;
+    return { today: formatShortSet(today), rpe: formatNumber(today.rpe), ...compareSet(today, row.previous, technique) };
   }
 
   /** Header of a finished session: sets done of the planned ones, and in how many it went better than the previous time */
   finishedSummary = computed(() => {
     const rows = this.allRows();
     const performed = rows.filter(r => r.performed);
-    const compared = performed.map(r => compareSet(valuesOf(r.performed!), r.previous, r.planned?.technique ?? null)).filter(c => c.trend !== null);
+    const compared = performed.map(r => compareSet(valuesOf(r.performed!), r.previous, r.planned?.technique ?? r.miniSet?.technique ?? null)).filter(c => c.trend !== null);
     return {
       done: performed.length,
       planned: rows.filter(r => r.planned).length,
@@ -478,6 +532,19 @@ export class SessionPlan {
     return { kind: 'row', key: row.key, row, view: this.viewOf(row) };
   }
 
+  /** Emits the inline "+ Añadir miniserie / rest-pause / drop" entry when a main technique set is done */
+  private maybeMiniAction(entries: TableEntry[], mainRow: SetRow | null) {
+    if (!mainRow?.planned || !supportsMiniSets(mainRow.planned.technique)) return;
+    if (!this.canRecord() || this.isSelecting()) return;
+    if (!mainRow.performed || this.valuesShown(mainRow) === null) return;
+    entries.push({
+      kind: 'mini-action',
+      key: `mini-action-${mainRow.planned.id}`,
+      parentTemplateSetId: mainRow.planned.id,
+      label: miniSetActionLabel(mainRow.planned.technique!),
+    });
+  }
+
   /** Rows of one exercise with a divider where the target changes and before the extra sets */
   private exerciseEntries(item: WorkoutItem): TableEntry[] {
     const rows = this.rowsOf(item);
@@ -485,17 +552,23 @@ export class SessionPlan {
     const mixed = targetTranches(planned.map(r => r.target!)).length > 1;
     const entries: TableEntry[] = [];
     let lastTarget = '';
+    let activeMainForMinis: SetRow | null = null;
     for (const row of rows) {
+      if (!row.miniSet) {
+        this.maybeMiniAction(entries, activeMainForMinis);
+        activeMainForMinis = row.planned && supportsMiniSets(row.planned.technique) ? row : null;
+      }
       if (row.target && mixed) {
         const label = targetLabel(row.target);
         if (label !== lastTarget) entries.push({ kind: 'divider', key: `${row.key}-target`, label, tone: 'target' });
         lastTarget = label;
       }
-      if (!row.target && planned.length && !entries.some(e => e.kind === 'divider' && e.tone === 'extra')) {
+      if (!row.target && !row.miniSet && planned.length && !entries.some(e => e.kind === 'divider' && e.tone === 'extra')) {
         entries.push({ kind: 'divider', key: `${item.key}-extra`, label: 'Series extra', tone: 'extra' });
       }
       entries.push(this.entry(row));
     }
+    this.maybeMiniAction(entries, activeMainForMinis);
     return entries;
   }
 
@@ -531,16 +604,22 @@ export class SessionPlan {
           entries: this.exerciseEntries(unit.item), complete: this.isItemComplete(unit.item), item: unit.item };
       }
       const rowsByMember = unit.items.map(item => this.rowsOf(item));
-      const rounds = Math.max(...rowsByMember.map(r => r.length));
+      const mainRowsByMember = rowsByMember.map(rows => rows.filter(r => !r.miniSet));
+      const rounds = Math.max(...mainRowsByMember.map(r => r.length));
       const entries: TableEntry[] = [];
       let currentRound: number | null = null;
       for (let r = 0; r < rounds; r++) {
         entries.push({ kind: 'divider', key: `${unit.groupId}-round-${r}`, label: `Ronda ${r + 1}`, tone: 'round' });
-        rowsByMember.forEach((rows, m) => {
-          const row = rows[r];
+        mainRowsByMember.forEach((mainRows, m) => {
+          const row = mainRows[r];
           if (!row) return;
           if (currentRound === null && this.valuesShown(row) === null) currentRound = r + 1;
           entries.push(this.entry({ ...row, label: `${unit.label}${m + 1}` }));
+          if (row.planned && supportsMiniSets(row.planned.technique)) {
+            const minis = rowsByMember[m].filter(x => x.miniSet?.parentTemplateSetId === row.planned!.id);
+            for (const mini of minis) entries.push(this.entry(mini));
+            this.maybeMiniAction(entries, row);
+          }
         });
       }
       return {
@@ -589,6 +668,7 @@ export class SessionPlan {
   /** ✓ of a row: marks it done with what is shown (typed or hinted), or undoes it */
   async toggle(row: SetRow) {
     if (!this.canRecord()) return;
+    if (row.miniSet && !row.miniSet.parentSetId) return;
     const change = this.pending()[row.key];
     if (change?.status === 'saving') return;
     if (this.valuesShown(row) !== null) {
@@ -606,13 +686,18 @@ export class SessionPlan {
 
   private async register(row: SetRow, values: RowValues) {
     const attempts = this.pending()[row.key]?.op === 'register' ? (this.pending()[row.key] as { attempts: number }).attempts : 0;
-    this.setPending(row.key, { op: 'register', row, values, status: 'saving', attempts });
-    this.rest.set({ at: Date.now(), label: `${row.exerciseName} · serie ${row.position}` });
+    const normalized = row.miniSet ? { ...values, rpe: 10 } : values;
+    this.setPending(row.key, { op: 'register', row, values: normalized, status: 'saving', attempts });
+    const restLabel = row.miniSet
+      ? `${row.exerciseName} · ${miniSetNoun(row.miniSet.technique).toLowerCase()} ${row.miniSet.index}`
+      : `${row.exerciseName} · serie ${row.position}`;
+    this.rest.set({ at: Date.now(), label: restLabel });
     await this.send(row.key);
   }
 
   private async update(row: SetRow, values: RowValues) {
-    this.setPending(row.key, { op: 'update', row, values, status: 'saving', attempts: 0 });
+    const normalized = row.miniSet ? { ...values, rpe: 10 } : values;
+    this.setPending(row.key, { op: 'update', row, values: normalized, status: 'saving', attempts: 0 });
     await this.send(row.key);
   }
 
@@ -624,16 +709,22 @@ export class SessionPlan {
     const { row, values } = change;
     const owner = this.items().find(i => i.key === row.ownerKey);
     const extrasBefore = owner ? this.extraSetsOf(owner).length : 0;
+    const minisBefore = row.miniSet?.parentSetId ? (this.miniSetsByParentId().get(row.miniSet.parentSetId)?.length ?? 0) : 0;
 
     const saved = change.op === 'register'
-      ? await this.store.RegisterSet(this.templateSessionId, session.id, row.planned?.id ?? null, owner ? this.groupOf(owner) : null,
-          { exerciseId: row.exerciseId, ...values })
+      ? await this.store.RegisterSet(
+          this.templateSessionId,
+          session.id,
+          row.miniSet ? null : (row.planned?.id ?? null),
+          row.miniSet ? null : (owner ? this.groupOf(owner) : null),
+          { exerciseId: row.exerciseId, ...values },
+          row.miniSet?.parentSetId ?? null)
       : await this.store.UpdateSet(this.templateSessionId, session.id, row.performed!.id, { exerciseId: row.performed!.exerciseId, ...values });
 
     if (this.pending()[key] !== change) return; // replaced meanwhile (edited again or undone)
     if (saved) {
       this.clearPending(key);
-      if (change.op === 'register') this.afterRegister(row, extrasBefore);
+      if (change.op === 'register') this.afterRegister(row, extrasBefore, minisBefore);
       return;
     }
     // The answer may be lost after saving it: a planned set can be checked in the reloaded workout
@@ -641,7 +732,7 @@ export class SessionPlan {
       await this.store.GetSessionWorkout(this.templateSessionId);
       if (this.performedByPlannedSet().has(row.planned.id)) {
         this.clearPending(key);
-        this.afterRegister(row, extrasBefore);
+        this.afterRegister(row, extrasBefore, minisBefore);
         return;
       }
     }
@@ -652,14 +743,25 @@ export class SessionPlan {
   }
 
   /**
-   * A recorded set no longer needs its draft. For an extra row, the empty rows of its exercise go down by one
+   * A recorded set no longer needs its draft. For an extra or mini-set row, the empty rows go down by one
    * and the ones typed before it move up one place, so every value stays in its row
    */
-  private afterRegister(row: SetRow, extrasBefore: number) {
+  private afterRegister(row: SetRow, extrasBefore: number, minisBefore: number) {
     this.drafts.update(d => {
       const values = { ...d.values };
       delete values[row.key];
       if (row.planned) return { ...d, values };
+      if (row.miniSet) {
+        const parentId = row.miniSet.parentTemplateSetId;
+        const index = Number(row.key.split('-').at(-1));
+        for (let k = index - 1; k >= minisBefore; k--) {
+          const from = `m-${parentId}-${k}`;
+          if (values[from]) values[`m-${parentId}-${k + 1}`] = values[from];
+          else delete values[`m-${parentId}-${k + 1}`];
+        }
+        delete values[`m-${parentId}-${minisBefore}`];
+        return { ...d, values };
+      }
       const owner = row.ownerKey;
       const index = Number(row.key.split('-').at(-1));
       for (let k = index - 1; k >= extrasBefore; k--) {
@@ -688,6 +790,8 @@ export class SessionPlan {
     if (!performed || !session) return;
     const owner = this.items().find(i => i.key === row.ownerKey);
     const extrasBefore = owner ? this.extraSetsOf(owner).length : 0;
+    const minisBefore = row.miniSet?.parentSetId ? (this.miniSetsByParentId().get(row.miniSet.parentSetId)?.length ?? 0) : 0;
+    const miniTotalBefore = row.miniSet ? this.currentMiniTotal(row.miniSet.parentTemplateSetId) : 0;
     this.setDraft(row.key, valuesOf(performed));
     this.setPending(row.key, { op: 'remove', status: 'saving' });
     const removed = await this.store.RemoveSet(this.templateSessionId, session.id, performed.id);
@@ -696,7 +800,52 @@ export class SessionPlan {
       this.setDraft(row.key, undefined);
       return;
     }
-    if (!row.planned) this.afterExtraRemoved(row, extrasBefore, valuesOf(performed));
+    if (row.miniSet) {
+      this.afterMiniRemoved(row, minisBefore, miniTotalBefore, valuesOf(performed));
+    } else if (row.planned) {
+      // Removing a main set also removes its mini-sets on the server: clear any draft mini-rows for it
+      this.clearMiniDrafts(row.planned.id);
+    } else {
+      this.afterExtraRemoved(row, extrasBefore, valuesOf(performed));
+    }
+  }
+
+  private currentMiniTotal(parentTemplateSetId: string): number {
+    return this.allRows().filter(r => r.miniSet?.parentTemplateSetId === parentTemplateSetId).length;
+  }
+
+  /** A deleted mini-set becomes the last empty mini-row of its parent, with its values; the rows after it move up */
+  private afterMiniRemoved(row: SetRow, minisBefore: number, totalBefore: number, removedValues: RowValues) {
+    const parentId = row.miniSet!.parentTemplateSetId;
+    const index = Number(row.key.split('-').at(-1));
+    this.drafts.update(d => {
+      const values = { ...d.values };
+      delete values[row.key];
+      for (let k = index + 1; k < totalBefore; k++) {
+        const from = `m-${parentId}-${k}`;
+        if (values[from]) values[`m-${parentId}-${k - 1}`] = values[from];
+        else delete values[`m-${parentId}-${k - 1}`];
+        delete values[from];
+      }
+      values[`m-${parentId}-${totalBefore - 1}`] = removedValues;
+      return { ...d, values, miniTargets: { ...d.miniTargets, [parentId]: Math.max(totalBefore, minisBefore) } };
+    });
+  }
+
+  private clearMiniDrafts(parentTemplateSetId: string) {
+    const prefix = `m-${parentTemplateSetId}-`;
+    this.pending.update(p => {
+      const next = { ...p };
+      for (const k of Object.keys(next)) if (k.startsWith(prefix)) delete next[k];
+      return next;
+    });
+    this.drafts.update(d => {
+      const values = { ...d.values };
+      for (const k of Object.keys(values)) if (k.startsWith(prefix)) delete values[k];
+      const miniTargets = { ...d.miniTargets };
+      delete miniTargets[parentTemplateSetId];
+      return { ...d, values, miniTargets };
+    });
   }
 
   /** A deleted extra set becomes the last empty row of its exercise, with its values; the rows after it move up */
@@ -762,6 +911,7 @@ export class SessionPlan {
 
   openSheet(row: SetRow, field: SetField) {
     if (!this.canRecord()) return;
+    if (row.miniSet && !row.miniSet.parentSetId) return;
     const shown = this.valuesShown(row);
     this.openMenu.set(null);
     this.sheet.set({
@@ -796,6 +946,36 @@ export class SessionPlan {
     const sheet = this.sheet();
     this.sheet.set(null);
     if (sheet && !sheet.done) this.setDraft(sheet.row.key, values);
+  }
+
+  /** Removes an uncompleted draft mini-set row opened in the sheet */
+  removeSheetDraft() {
+    const sheet = this.sheet();
+    this.sheet.set(null);
+    const mini = sheet?.row.miniSet;
+    if (!sheet || sheet.done || !mini || !mini.parentSetId) return;
+    const parentId = mini.parentTemplateSetId;
+    const recorded = this.miniSetsByParentId().get(mini.parentSetId)?.length ?? 0;
+    const total = this.currentMiniTotal(parentId);
+    const index = Number(sheet.row.key.split('-').at(-1));
+    this.drafts.update(d => {
+      const values = { ...d.values };
+      delete values[sheet.row.key];
+      for (let k = index + 1; k < total; k++) {
+        const from = `m-${parentId}-${k}`;
+        if (values[from]) values[`m-${parentId}-${k - 1}`] = values[from];
+        else delete values[`m-${parentId}-${k - 1}`];
+        delete values[from];
+      }
+      return { ...d, values, miniTargets: { ...d.miniTargets, [parentId]: Math.max(recorded, total - 1) } };
+    });
+  }
+
+  /** One more empty mini-set row directly under a completed drop set, myo-rep or rest-pause main set */
+  addMiniSet(parentTemplateSetId: string) {
+    this.openMenu.set(null);
+    const current = this.currentMiniTotal(parentTemplateSetId);
+    this.drafts.update(d => ({ ...d, miniTargets: { ...d.miniTargets, [parentTemplateSetId]: current + 1 } }));
   }
 
   // ---------------------------------------------------------------- Menus, replacing and adding
@@ -923,7 +1103,7 @@ export class SessionPlan {
   private loadDrafts() {
     const sessionId = this.session()?.id;
     const stored = sessionId ? this.readStored<StoredDrafts>(DRAFTS_STORAGE_KEY, sessionId) : null;
-    this.drafts.set(stored ? { ...EMPTY_DRAFTS, ...stored } : EMPTY_DRAFTS);
+    this.drafts.set(stored ? { ...EMPTY_DRAFTS, ...stored, miniTargets: { ...(stored.miniTargets ?? {}) } } : EMPTY_DRAFTS);
   }
 
   private storeDrafts(sessionId: string, drafts: StoredDrafts) {

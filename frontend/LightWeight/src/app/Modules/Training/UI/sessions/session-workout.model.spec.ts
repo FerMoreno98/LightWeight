@@ -1,4 +1,4 @@
-import { SetRow, compareSet, completeValues, defaultValues, estimateOneRepMax, formatLoad, formatShortSet, schemeOf, targetTranches } from './session-workout.model';
+import { SetRow, compareSet, completeValues, defaultValues, estimateOneRepMax, formatLoad, formatShortSet, miniSetActionLabel, schemeOf, supportsMiniSets, targetTranches } from './session-workout.model';
 
 const t = (min: number, max: number, rpe: number) => ({ min, max, rpe, technique: null });
 
@@ -17,8 +17,20 @@ describe('schemeOf', () => {
     expect(targetTranches([t(4, 6, 8), t(10, 12, 9), t(10, 12, 9)]).map(x => x.count)).toEqual([1, 2]);
   });
 
-  it('names the technique of a tranche', () => {
+  it('names the technique of a tranche, including rest-pause', () => {
     expect(schemeOf([{ min: 12, max: 15, rpe: 9.5, technique: 'MyoRep' }])).toBe('1 × 12–15 @ RPE 9,5 (Myo-reps)');
+    expect(schemeOf([{ min: 8, max: 10, rpe: 9, technique: 'RestPause' }])).toBe('1 × 8–10 @ RPE 9 (Rest-pause)');
+  });
+
+  it('enables flexible mini-sets for drop set, myo-reps and rest-pause, but not cluster', () => {
+    expect(supportsMiniSets('DropSet')).toBe(true);
+    expect(supportsMiniSets('MyoRep')).toBe(true);
+    expect(supportsMiniSets('RestPause')).toBe(true);
+    expect(supportsMiniSets('Cluster')).toBe(false);
+    expect(supportsMiniSets(null)).toBe(false);
+    expect(miniSetActionLabel('DropSet')).toBe('+ Añadir drop');
+    expect(miniSetActionLabel('MyoRep')).toBe('+ Añadir miniserie');
+    expect(miniSetActionLabel('RestPause')).toBe('+ Añadir rest-pause');
   });
 });
 
@@ -34,6 +46,19 @@ describe('defaultValues', () => {
     const prior = { weight: 60, repetitions: 10, rpe: 8, isBodyWeight: false };
 
     expect(defaultValues(row({ prior }), undefined)).toEqual({ weight: 60, repetitions: undefined, rpe: 8, isBodyWeight: false });
+  });
+
+  it('defaults mini-sets to RPE 10 (to failure) and carries weight from the main set', () => {
+    const prior = { weight: 12, repetitions: 15, rpe: 9, isBodyWeight: false };
+    const miniRow = row({
+      key: 'm-1-0',
+      planned: null,
+      target: null,
+      prior,
+      miniSet: { parentTemplateSetId: '1', parentSetId: 'done-1', parentPosition: 1, index: 1, technique: 'MyoRep' },
+    });
+
+    expect(defaultValues(miniRow, undefined)).toEqual({ weight: 12, repetitions: undefined, rpe: 10, isBodyWeight: false });
   });
 });
 
@@ -69,6 +94,7 @@ describe('estimateOneRepMax', () => {
   it('does not estimate body weight sets, techniques or too long sets', () => {
     expect(estimateOneRepMax(v(0, 10, 8, true), null)).toBeNull();
     expect(estimateOneRepMax(v(60, 12, 9), 'DropSet')).toBeNull();
+    expect(estimateOneRepMax(v(60, 10, 9), 'RestPause')).toBeNull();
     expect(estimateOneRepMax(v(20, 30, 8), null)).toBeNull();
   });
 });

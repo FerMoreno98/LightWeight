@@ -184,7 +184,7 @@
                     }
                   </ul>
                   <div class="rounded-lg border border-line bg-surface p-2">
-                    <app-set-table [entries]="card.entries" [mode]="isFinished() ? 'compare' : 'record'" [editable]="canRecord() && !isSelecting()" (toggle)="toggle($event)" (open)="openSheet($event.row, $event.field)" />
+                    <app-set-table [entries]="card.entries" [mode]="isFinished() ? 'compare' : 'record'" [editable]="canRecord() && !isSelecting()" (toggle)="toggle($event)" (open)="openSheet($event.row, $event.field)" (addMiniSet)="addMiniSet($event)" />
                   </div>
                 </article>
               }
@@ -265,7 +265,7 @@
         <ng-container *ngTemplateOutlet="exerciseMenu; context: { $implicit: card.heading }" />
       }
     </div>
-    <app-set-table [entries]="card.entries" [mode]="isFinished() ? 'compare' : 'record'" [editable]="canRecord() && !isSelecting()" (toggle)="toggle($event)" (open)="openSheet($event.row, $event.field)" />
+    <app-set-table [entries]="card.entries" [mode]="isFinished() ? 'compare' : 'record'" [editable]="canRecord() && !isSelecting()" (toggle)="toggle($event)" (open)="openSheet($event.row, $event.field)" (addMiniSet)="addMiniSet($event)" />
     @if (canRecord() && !isSelecting()) {
       <button type="button" (click)="addSet(card.key)" class="mt-1 min-h-9 rounded-md px-2 text-xs font-semibold text-subtle transition hover:text-accent">+ Añadir serie</button>
     }
@@ -331,6 +331,7 @@
   [done]="sheet()?.done ?? false"
   (save)="saveSheet($event)"
   (closed)="closeSheet($event)"
+  (remove)="removeSheetDraft()"
 />
 
 <app-rest-timer [start]="rest()" (dismissed)="rest.set(null)" />

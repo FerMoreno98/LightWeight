@@ -89,7 +89,7 @@ export interface TrainingTemplate{
     trainingDistribution : TrainingDistribution,
     totalVolume : Partial<Record<MuscleGroup, number>>
 }
-export type AdvancedTechnique = 'DropSet' | 'Cluster' | 'MyoRep';
+export type AdvancedTechnique = 'DropSet' | 'Cluster' | 'MyoRep' | 'RestPause';
 export interface Set{
     id : string,
     exerciseId : string,
@@ -237,7 +237,9 @@ export interface PerformedSet{
     rpe : number,
     isBodyWeight : boolean,
     /** Superset it was performed in (planned or improvised), null when it was performed alone */
-    superSetGroupId : string | null
+    superSetGroupId : string | null,
+    /** Main set ID when this is a mini-set (drop, myo-rep, rest-pause), null otherwise */
+    parentSetId? : string | null
 }
 export interface TrainingLocation{
     id : string,
@@ -266,11 +268,17 @@ export interface SessionWorkout{
     /** Active location of the user's most recent session, to preselect when starting */
     suggestedLocationId? : string | null
 }
+export interface PreviousMiniSet{
+    repetitions : number,
+    weight : number,
+    rpe : number,
+    isBodyWeight : boolean
+}
 /** Last time an exercise was performed in the active macrocycle */
 export interface PreviousExercise{
     exerciseId : string,
     performedAt : string,
-    sets : { repetitions : number, weight : number, rpe : number, isBodyWeight : boolean }[],
+    sets : { repetitions : number, weight : number, rpe : number, isBodyWeight : boolean, miniSets? : PreviousMiniSet[] | null }[],
     locationId? : string | null,
     locationName? : string | null,
     /** True when a specific location was requested and we fell back to a different location */
@@ -424,8 +432,8 @@ export class TrainingApiService {
     ChangeTrainingSessionLocation(trainingSessionId : string, locationId : string | null) : Observable<void>{
         return this.http.patch<void>(`${this.baseUrl}/training-session/${trainingSessionId}/location`, { locationId });
     }
-    RegisterSet(trainingSessionId : string, templateSetId : string | null, superSetGroupId : string | null, values : SetValues) : Observable<{id: string}>{
-        return this.http.post<{id: string}>(`${this.baseUrl}/training-session/${trainingSessionId}/sets`, { ...values, templateSetId, superSetGroupId });
+    RegisterSet(trainingSessionId : string, templateSetId : string | null, superSetGroupId : string | null, values : SetValues, parentSetId : string | null = null) : Observable<{id: string}>{
+        return this.http.post<{id: string}>(`${this.baseUrl}/training-session/${trainingSessionId}/sets`, { ...values, templateSetId, superSetGroupId, parentSetId });
     }
     /** Joins registered sets in a superset, or separates them with null */
     AssignSuperSet(trainingSessionId : string, setIds : string[], superSetGroupId : string | null) : Observable<void>{
@@ -485,7 +493,8 @@ export class TrainingApiService {
         isMyoRep:boolean,
         aimMuscleGroups : string [],
         expectedRPE:number,
-        series:number
+        series:number,
+        isRestPause = false
     ) : Observable<void>{
         return this.http.post<void>(`${this.baseUrl}/template-set`,{
             exerciseId,
@@ -495,6 +504,7 @@ export class TrainingApiService {
             isDropset,
             isCluster,
             isMyoRep,
+            isRestPause,
             expectedRPE,
             series,
             aimMuscleGroups
@@ -555,7 +565,8 @@ export class TrainingApiService {
         isCluster:boolean,
         isMyoRep:boolean,
         aimMuscleGroups : string [],
-        expectedRPE:number
+        expectedRPE:number,
+        isRestPause = false
     ) : Observable<void>{
         return this.http.put<void>(`${this.baseUrl}/template-set`,{
             templateSessionId,
@@ -565,6 +576,7 @@ export class TrainingApiService {
             isDropset,
             isCluster,
             isMyoRep,
+            isRestPause,
             expectedRPE,
             aimMuscleGroups
         

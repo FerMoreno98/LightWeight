@@ -39,6 +39,7 @@ const TECHNIQUE_LABELS: Record<string, string> = {
     DropSet: 'drop set',
     Cluster: 'cluster',
     MyoRep: 'myo-reps',
+    RestPause: 'rest-pause',
 };
 
 export function techniqueLabel(technique: string | null): string | null {

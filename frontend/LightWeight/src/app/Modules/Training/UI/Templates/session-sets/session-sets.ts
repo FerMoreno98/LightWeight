@@ -108,7 +108,8 @@ export class SessionSets {
         last.technique === 'MyoRep',
         last.aimMuscleGroups,
         last.expectedRPE,
-        1
+        1,
+        last.technique === 'RestPause'
       );
       if (!created) return;
       await this.store.GetSetsFromASessionTemplate(this.TemplateId, this.SessionId);

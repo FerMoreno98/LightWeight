@@ -18,10 +18,11 @@ export interface RowView {
   comparison?: { today: string; rpe: string | null; change: string; trend: Trend | 'skipped' | null };
 }
 
-/** A line of the table: a set, or a divider (a new target, a round of a superset, the extra sets) */
+/** A line of the table: a set, a divider (a new target, a round of a superset, the extra sets), or a mini-set button */
 export type TableEntry =
   | { kind: 'divider'; key: string; label: string; tone: 'target' | 'round' | 'extra' }
-  | { kind: 'row'; key: string; row: SetRow; view: RowView };
+  | { kind: 'row'; key: string; row: SetRow; view: RowView }
+  | { kind: 'mini-action'; key: string; parentTemplateSetId: string; label: string };
 
 /**
  * Sets of an exercise (or of the rounds of a superset) as a table: number, previous time, kg, reps, RPE and ✓.
@@ -55,11 +56,17 @@ export type TableEntry =
                   {{ entry.label }}
                 </td>
               </tr>
-            } @else {
+            } @else if (entry.kind === 'row') {
               @let row = entry.row;
               @let cmp = entry.view.comparison;
-              <tr class="border-t border-line/50 first:border-t-0">
-                <td class="py-2 pl-1 text-xs font-bold text-subtle">{{ row.label ?? row.position }}</td>
+              <tr class="border-t border-line/50 first:border-t-0" [class.bg-canvas/40]="!!row.miniSet">
+                <td class="py-2 pl-1 text-xs font-bold" [class]="row.miniSet ? 'text-accent/80' : 'text-subtle'">
+                  @if (row.miniSet) {
+                    <span class="pl-1">↳ {{ row.miniSet.index }}</span>
+                  } @else {
+                    {{ row.label ?? row.position }}
+                  }
+                </td>
                 <td class="truncate py-2 text-subtle">{{ entry.view.previous }}</td>
                 <td class="py-2" [class]="cmp?.trend === 'skipped' ? 'italic text-subtle' : 'font-semibold text-fg'">
                   {{ cmp?.today ?? '—' }}
@@ -104,24 +111,55 @@ export type TableEntry =
                 {{ entry.label }}
               </td>
             </tr>
+          } @else if (entry.kind === 'mini-action') {
+            <tr>
+              <td colspan="6" class="pt-0.5 pb-1.5 pl-4">
+                <button
+                  type="button"
+                  (click)="addMiniSet.emit(entry.parentTemplateSetId)"
+                  class="inline-flex min-h-8 items-center rounded-md px-2 text-xs font-semibold text-accent/85 transition hover:bg-accent/10 hover:text-accent"
+                >
+                  {{ entry.label }}
+                </button>
+              </td>
+            </tr>
           } @else {
             @let row = entry.row;
             @let view = entry.view;
-            <tr>
-              <td class="py-0.5 pl-1 text-xs font-bold text-subtle">{{ row.label ?? row.position }}</td>
+            <tr [class.bg-canvas/35]="!!row.miniSet">
+              <td class="py-0.5 pl-1 text-xs font-bold" [class]="row.miniSet ? 'text-accent/80' : 'text-subtle'">
+                @if (row.miniSet) {
+                  <span class="pl-1">↳ {{ row.miniSet.index }}</span>
+                } @else {
+                  {{ row.label ?? row.position }}
+                }
+              </td>
               <td class="truncate py-0.5 text-center text-xs text-subtle">{{ view.previous }}</td>
               @for (field of fields; track field) {
                 <td class="px-0.5 py-0.5">
-                  @if (editable()) {
+                  @if (row.miniSet && field === 'rpe') {
+                    <span
+                      class="flex h-10 items-center justify-center rounded-lg border border-transparent text-xs font-semibold text-subtle"
+                      [class.bg-accent/8]="view.done && view.status !== 'unsaved'"
+                      [class.bg-warning/10]="view.done && view.status === 'unsaved'"
+                      [class.opacity-50]="isMiniLocked(row)"
+                      title="Al fallo (RPE 10)"
+                      aria-label="RPE 10 (al fallo)"
+                    >10</span>
+                  } @else if (rowEditable(row)) {
                     <button
                       type="button"
                       class="h-10 w-full rounded-lg border px-0.5 text-center transition-colors"
                       [class]="cellClass(view, field)"
                       (click)="open.emit({ row, field })"
-                      [attr.aria-label]="fieldLabel(field) + ' de la serie ' + row.position + ' de ' + row.exerciseName + ': ' + valueOf(view, field)"
+                      [attr.aria-label]="fieldLabel(field) + ' de ' + rowLabel(row) + ' de ' + row.exerciseName + ': ' + valueOf(view, field)"
                     >{{ valueOf(view, field) }}</button>
                   } @else {
-                    <span class="flex h-10 items-center justify-center rounded-lg" [class]="cellClass(view, field)">{{ valueOf(view, field) }}</span>
+                    <span
+                      class="flex h-10 items-center justify-center rounded-lg"
+                      [class]="cellClass(view, field) + (isMiniLocked(row) ? ' opacity-50' : '')"
+                      [attr.title]="isMiniLocked(row) ? 'Marca primero la serie principal' : null"
+                    >{{ valueOf(view, field) }}</span>
                   }
                 </td>
               }
@@ -129,10 +167,11 @@ export type TableEntry =
                 <button
                   type="button"
                   class="inline-flex size-10 items-center justify-center rounded-lg transition-colors disabled:cursor-default"
-                  [class]="checkClass(view)"
-                  [disabled]="!editable() || view.status === 'saving'"
+                  [class]="checkClass(view) + (isMiniLocked(row) ? ' opacity-40' : '')"
+                  [disabled]="!rowEditable(row) || view.status === 'saving'"
+                  [attr.title]="isMiniLocked(row) ? 'Marca primero la serie principal' : null"
                   [attr.aria-pressed]="view.done"
-                  [attr.aria-label]="(view.done ? 'Desmarcar' : 'Marcar hecha') + ' la serie ' + row.position + ' de ' + row.exerciseName + (view.status === 'unsaved' ? ' (sin guardar)' : '')"
+                  [attr.aria-label]="(view.done ? 'Desmarcar' : 'Marcar hecha') + ' ' + rowLabel(row) + ' de ' + row.exerciseName + (view.status === 'unsaved' ? ' (sin guardar)' : '')"
                   (click)="toggle.emit(row)"
                 >
                   <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true">
@@ -157,8 +196,23 @@ export class SetTable {
 
   toggle = output<SetRow>();
   open = output<{ row: SetRow; field: SetField }>();
+  addMiniSet = output<string>();
 
   readonly fields: SetField[] = ['weight', 'repetitions', 'rpe'];
+
+  rowLabel(row: SetRow): string {
+    return row.miniSet ? `la miniserie ${row.miniSet.index} de la serie ${row.miniSet.parentPosition}` : `la serie ${row.position}`;
+  }
+
+  /** A mini-set row can only be edited or checked once its main set has been saved */
+  rowEditable(row: SetRow): boolean {
+    return this.editable() && (!row.miniSet || row.miniSet.parentSetId !== null);
+  }
+
+  /** True during an active session when a suggested mini-set from last week is waiting for the main set */
+  isMiniLocked(row: SetRow): boolean {
+    return this.editable() && !!row.miniSet && row.miniSet.parentSetId === null;
+  }
 
   valueOf(view: RowView, field: SetField): string {
     return view[field];

@@ -334,11 +334,11 @@ export class TrainingStore{
         return this.GetSessionWorkout(templateSessionId);
     }
 
-    /** Registers a performed set (templateSetId null for an extra set) and reloads the workout */
-    async RegisterSet(templateSessionId : string, trainingSessionId : string, templateSetId : string | null, superSetGroupId : string | null, values : SetValues) : Promise<boolean>{
+    /** Registers a performed set (templateSetId null for an extra set; parentSetId for a mini-set) and reloads the workout */
+    async RegisterSet(templateSessionId : string, trainingSessionId : string, templateSetId : string | null, superSetGroupId : string | null, values : SetValues, parentSetId : string | null = null) : Promise<boolean>{
         this._error.set(null);
         try{
-            await firstValueFrom(this.api.RegisterSet(trainingSessionId, templateSetId, superSetGroupId, values));
+            await firstValueFrom(this.api.RegisterSet(trainingSessionId, templateSetId, superSetGroupId, values, parentSetId));
         }catch{
             this._error.set('No se ha podido registrar la serie');
             return false;
@@ -616,7 +616,8 @@ export class TrainingStore{
         isMyoRep:boolean,
         aimMuscleGroups : string [],
         expectedRPE:number,
-        series:number
+        series:number,
+        isRestPause = false
     ) : Promise<boolean>{
         this._isLoading.set(true);
         this._error.set(null);
@@ -632,7 +633,8 @@ export class TrainingStore{
                     isMyoRep,
                     aimMuscleGroups,
                     expectedRPE,
-                    series
+                    series,
+                    isRestPause
                 ));
             this._planningVersion.update(v => v + 1);
             return true;
@@ -864,7 +866,8 @@ export class TrainingStore{
         isCluster:boolean,
         isMyoRep:boolean,
         aimMuscleGroups : string [],
-        expectedRPE:number
+        expectedRPE:number,
+        isRestPause = false
     ){
         this._isLoading.set(true);
         this._error.set(null);
@@ -879,7 +882,8 @@ export class TrainingStore{
                     isCluster,
                     isMyoRep,
                     aimMuscleGroups,
-                    expectedRPE
+                    expectedRPE,
+                    isRestPause
                 ))
             return true;
         }catch{
