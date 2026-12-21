@@ -17,7 +17,7 @@ public static class OneRepMax
 
     /// <returns>
     /// Null when the set cannot be compared by its load: body weight sets (the weight is not the real load), sets with a
-    /// technique (drop set, cluster, myo-rep perform worse by design), without load or without repetitions, or too long
+    /// technique (drop set, cluster, myo-rep, rest-pause perform worse by design), without load or without repetitions, or too long
     /// </returns>
     public static EstimatedOneRepMax? Estimate(decimal weight, int repetitions, decimal rpe, bool isBodyWeight, string? technique)
     {

@@ -4,7 +4,8 @@ namespace LightWeight.Training.Application.Commands.TrainingSessions.RegisterSet
 
 /// <summary>
 /// Registers a performed set in a session. With TemplateSetId it covers that planned set (possibly with another exercise);
-/// without it, it is an extra set. SuperSetGroupId is the superset it was performed in: the planned one, one improvised
+/// with ParentSetId it registers a mini-set (drop, myo-rep or rest-pause, always RPE 10) linked to that main set;
+/// without either, it is an extra set. SuperSetGroupId is the superset it was performed in: the planned one, one improvised
 /// in the session or none. Returns its id
 /// </summary>
 public sealed record RegisterSetCommand
@@ -17,5 +18,6 @@ public sealed record RegisterSetCommand
     decimal Weight,
     decimal RPE,
     bool IsBodyWeight,
-    Guid? SuperSetGroupId = null
+    Guid? SuperSetGroupId = null,
+    Guid? ParentSetId = null
 ) : ICommand<Guid>;

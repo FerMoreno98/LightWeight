@@ -13,7 +13,8 @@ public sealed class RegisterSetCommandValidator : AbstractValidator<RegisterSetC
             .NotEmpty();
 
         RuleFor(x => x.ExerciseId)
-            .NotEmpty();
+            .NotEmpty()
+            .When(x => x.ParentSetId is null);
 
         RuleFor(x => x.Repetitions)
             .InclusiveBetween(0, 1000);
@@ -22,6 +23,7 @@ public sealed class RegisterSetCommandValidator : AbstractValidator<RegisterSetC
             .InclusiveBetween(0, 9999.99m);
 
         RuleFor(x => x.RPE)
-            .InclusiveBetween(1, 10);
+            .InclusiveBetween(1, 10)
+            .When(x => x.ParentSetId is null);
     }
 }

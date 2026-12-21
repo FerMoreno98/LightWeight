@@ -38,10 +38,11 @@ public class TrainingCalculationsTests
     }
 
     [Theory]
-    [InlineData(true, null, 100)]       // body weight: the weight is not the real load
-    [InlineData(false, "DropSet", 100)] // a technique performs worse by design
+    [InlineData(true, null, 100)]          // body weight: the weight is not the real load
+    [InlineData(false, "DropSet", 100)]    // a technique performs worse by design
     [InlineData(false, "MyoRep", 100)]
-    [InlineData(false, null, 0)]        // no load
+    [InlineData(false, "RestPause", 100)]
+    [InlineData(false, null, 0)]           // no load
     public void OneRepMax_IsNotEstimatedForSetsThatCannotBeComparedByTheirLoad(bool bodyWeight, string? technique, int weight)
     {
         Assert.Null(OneRepMax.Estimate(weight, 10, 8m, bodyWeight, technique));

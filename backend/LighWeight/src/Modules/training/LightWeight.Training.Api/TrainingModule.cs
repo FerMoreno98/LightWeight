@@ -388,7 +388,8 @@ public static class TrainingModule
             request.IsCluster,
             request.ExpectedRPE,
             request.Series,
-            request.AimMuscleGroups
+            request.AimMuscleGroups,
+            request.IsRestPause
         ), ct);
         return TypedResults.Ok();
     }
@@ -472,7 +473,8 @@ public static class TrainingModule
             request.Weight,
             request.RPE,
             request.IsBodyWeight,
-            request.SuperSetGroupId
+            request.SuperSetGroupId,
+            request.ParentSetId
         ), ct);
         return TypedResults.Ok(new { id });
     }
@@ -792,7 +794,8 @@ public static class TrainingModule
             request.IsMyoRep,
             request.IsCluster,
             request.ExpectedRPE,
-            request.AimMuscleGroups
+            request.AimMuscleGroups,
+            request.IsRestPause
         ),ct);
         return TypedResults.Ok();
     }

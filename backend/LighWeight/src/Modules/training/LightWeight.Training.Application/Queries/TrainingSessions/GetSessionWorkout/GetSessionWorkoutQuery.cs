@@ -30,6 +30,7 @@ public sealed record WorkoutSessionResponse
 
 /// <param name="TemplateSetId">Planned set it covers, null for an extra set</param>
 /// <param name="ExerciseName">Empty when the exercise no longer exists</param>
+/// <param name="ParentSetId">Main set ID when this is a mini-set (drop, myo-rep, rest-pause), null otherwise</param>
 public sealed record WorkoutSetResponse
 (
     Guid Id,
@@ -40,5 +41,6 @@ public sealed record WorkoutSetResponse
     decimal Weight,
     decimal RPE,
     bool IsBodyWeight,
-    Guid? SuperSetGroupId
+    Guid? SuperSetGroupId,
+    Guid? ParentSetId = null
 );

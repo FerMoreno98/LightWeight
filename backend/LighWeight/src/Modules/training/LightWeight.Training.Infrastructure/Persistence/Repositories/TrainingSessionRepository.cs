@@ -89,6 +89,7 @@ public class TrainingSessionRepository : ITrainingSessionRepository
                     t.LocationId,
                     t.StartAt,
                     SetId = s.Id,
+                    s.ParentSetId,
                     s.Repetitions,
                     s.Weight,
                     s.RPE,
@@ -103,14 +104,31 @@ public class TrainingSessionRepository : ITrainingSessionRepository
                 var lastSession = group
                     .GroupBy(r => new { r.SessionId, r.StartAt })
                     .MaxBy(s => s.Key.StartAt)!;
+
+                var miniSetsByParent = lastSession
+                    .Where(r => r.ParentSetId is not null)
+                    .GroupBy(r => r.ParentSetId!.Value)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => (IReadOnlyList<PerformedMiniSet>)g
+                            .OrderBy(r => r.SetId)
+                            .Select(r => new PerformedMiniSet(r.Repetitions, r.Weight, r.RPE, r.IsBodyWeight))
+                            .ToList());
+
                 return new ExercisePerformance
                 (
                     group.Key.ExerciseId,
                     lastSession.Key.SessionId,
                     lastSession.Key.StartAt,
                     lastSession
+                        .Where(r => r.ParentSetId is null)
                         .OrderBy(r => r.SetId)
-                        .Select(r => new PerformedSet(r.Repetitions, r.Weight, r.RPE, r.IsBodyWeight))
+                        .Select(r => new PerformedSet(
+                            r.Repetitions,
+                            r.Weight,
+                            r.RPE,
+                            r.IsBodyWeight,
+                            miniSetsByParent.TryGetValue(r.SetId, out var minis) ? minis : null))
                         .ToList(),
                     group.Key.LocationId
                 );

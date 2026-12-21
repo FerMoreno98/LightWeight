@@ -96,7 +96,8 @@ public sealed class GetSessionWorkoutQueryHandler : IQueryHandler<GetSessionWork
                         s.Weight,
                         s.RPE,
                         s.IsBodyWeight,
-                        s.SuperSetGroupId
+                        s.SuperSetGroupId,
+                        s.ParentSetId
                     ))
                     .ToList(),
                 session.LocationId,

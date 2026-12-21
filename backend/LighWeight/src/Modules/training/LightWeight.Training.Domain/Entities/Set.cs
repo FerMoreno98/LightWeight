@@ -24,7 +24,8 @@ public sealed class Set : Entity<Guid>
         decimal weight,
         decimal rPE,
         Guid? superSetGroupId,
-        Guid? templateSetId
+        Guid? templateSetId,
+        Guid? parentSetId
     ) : base(Id)
     {
         ExerciseId = exerciseId;
@@ -35,6 +36,7 @@ public sealed class Set : Entity<Guid>
         RPE = rPE;
         SuperSetGroupId = superSetGroupId;
         TemplateSetId = templateSetId;
+        ParentSetId = parentSetId;
     }
 
     /// <summary>Exercise actually performed (it may differ from the planned one when it was replaced)</summary>
@@ -43,7 +45,7 @@ public sealed class Set : Entity<Guid>
     public int Repetitions { get; private set; }
     /// <summary>Whether the set uses only body weight (no external load)</summary>
     public bool IsBodyWeight { get; private set; }
-    /// <summary>Advanced technique applied (drop set, cluster, myo-rep), if any</summary>
+    /// <summary>Advanced technique applied (drop set, cluster, myo-rep, rest-pause), if any</summary>
     public AdvanceTrainingTechniques AdvanceTrainingTechniques { get; private set; }
     /// <summary>Shared ID with other sets that form a superset (null if not a superset)</summary>
     public Guid? SuperSetGroupId { get; private set; }
@@ -53,6 +55,10 @@ public sealed class Set : Entity<Guid>
     public decimal RPE { get; private set; }
     /// <summary>Planned set this set covers (null for an extra set)</summary>
     public Guid? TemplateSetId{get;private set;}
+    /// <summary>Main performed set this mini-set belongs to (null for a normal or main set)</summary>
+    public Guid? ParentSetId { get; private set; }
+    /// <summary>Whether this set is a mini-set (drop, myo-rep or rest-pause) following a main set</summary>
+    public bool IsMiniSet => ParentSetId is not null;
 
     /// <summary>Creates a new performed set</summary>
     /// <param name="exerciseId">Exercise performed</param>
@@ -63,6 +69,7 @@ public sealed class Set : Entity<Guid>
     /// <param name="rPE">RPE (1-10)</param>
     /// <param name="superSetGroupId">Superset group ID if applicable</param>
     /// <param name="TemplateSetId">Planned set it covers, if any</param>
+    /// <param name="parentSetId">Parent performed set ID when this is a mini-set</param>
     internal static Set Create
     (
         Guid exerciseId,
@@ -72,7 +79,8 @@ public sealed class Set : Entity<Guid>
         decimal weight,
         decimal rPE,
         Guid? superSetGroupId = null,
-        Guid? TemplateSetId = null
+        Guid? TemplateSetId = null,
+        Guid? parentSetId = null
     )
     {
         EnsureValidValues(repetitions, weight, rPE);
@@ -85,7 +93,8 @@ public sealed class Set : Entity<Guid>
             weight,
             rPE,
             superSetGroupId,
-            TemplateSetId
+            TemplateSetId,
+            parentSetId
         )
         {
             AdvanceTrainingTechniques = advanceTrainingTechniques
@@ -101,6 +110,12 @@ public sealed class Set : Entity<Guid>
         Weight = weight;
         RPE = rPE;
         IsBodyWeight = isBodyWeight;
+    }
+
+    /// <summary>Keeps a mini-set aligned when its parent set changes exercise</summary>
+    internal void ChangeExercise(Guid exerciseId)
+    {
+        ExerciseId = exerciseId;
     }
 
     /// <summary>Joins the set to a superset, or takes it out with null</summary>

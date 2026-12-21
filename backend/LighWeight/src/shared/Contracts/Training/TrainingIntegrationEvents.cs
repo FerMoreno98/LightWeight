@@ -58,7 +58,7 @@ public sealed record PerformedSetSnapshot(
     // Rate of perceived exertion (1-10); RIR = 10 - RPE
     decimal  Rpe,
     bool     IsBodyWeight,
-    // "DropSet", "Cluster", "MyoRep" or null
+    // "DropSet", "Cluster", "MyoRep", "RestPause" or null
     string?  Technique,
     bool     IsPlanned,
     // Muscle groups the performed exercise works

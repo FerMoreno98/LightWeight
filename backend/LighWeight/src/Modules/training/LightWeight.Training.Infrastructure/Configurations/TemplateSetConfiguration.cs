@@ -42,6 +42,7 @@ public class TemplateSetConfiguration : IEntityTypeConfiguration<TemplateSet>
             a.Property(x => x.IsDropSet).HasColumnName("AdvanceTrainingTechniques_IsDropSet").IsRequired();
             a.Property(x => x.IsCluster).HasColumnName("AdvanceTrainingTechniques_IsCluster").IsRequired();
             a.Property(x => x.IsMyoRep).HasColumnName("AdvanceTrainingTechniques_IsMyoRep").IsRequired();
+            a.Property(x => x.IsRestPause).HasColumnName("AdvanceTrainingTechniques_IsRestPause").HasDefaultValue(false).IsRequired();
         });
 
         builder.HasOne<Exercise>()

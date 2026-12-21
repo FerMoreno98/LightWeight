@@ -37,16 +37,19 @@ public sealed class RegisterSetCommandHandler : ICommandHandler<RegisterSetComma
         {
             throw new UnauthorizedAccessException();
         }
-        // The exercise performed may be any of the catalog: it can replace the planned one
-        _ = await _exerciseRepository.GetByIdAsync(command.ExerciseId)
-            ?? throw new ExerciseNotFounApplicationException();
-
         AdvanceTrainingTechniques techniques = AdvanceTrainingTechniques.None;
-        if(command.TemplateSetId is not null)
+        if (command.ParentSetId is null)
         {
-            // The planned set must be one of the session of the template this session follows
-            TemplateSet templateSet = await GetPlannedSetAsync(trainingSession, command.TemplateSetId.Value);
-            techniques = templateSet.AdvanceTrainingTechniques ?? AdvanceTrainingTechniques.None;
+            // The exercise performed may be any of the catalog: it can replace the planned one
+            _ = await _exerciseRepository.GetByIdAsync(command.ExerciseId)
+                ?? throw new ExerciseNotFounApplicationException();
+
+            if(command.TemplateSetId is not null)
+            {
+                // The planned set must be one of the session of the template this session follows
+                TemplateSet templateSet = await GetPlannedSetAsync(trainingSession, command.TemplateSetId.Value);
+                techniques = templateSet.AdvanceTrainingTechniques ?? AdvanceTrainingTechniques.None;
+            }
         }
 
         Set set = trainingSession.RegisterSet
@@ -58,7 +61,8 @@ public sealed class RegisterSetCommandHandler : ICommandHandler<RegisterSetComma
             command.Repetitions,
             command.Weight,
             command.RPE,
-            command.IsBodyWeight
+            command.IsBodyWeight,
+            command.ParentSetId
         );
         await _UOW.SaveChangesAsync(ct);
         return set.Id;

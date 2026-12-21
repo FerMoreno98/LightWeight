@@ -144,15 +144,16 @@ public sealed class TrainingSession : AggregateRoot<Guid>
         EnsureInProgress();
     }
 
-    /// <summary>Registers a performed set in this session</summary>
-    /// <param name="exerciseId">Exercise actually performed (it may replace the planned one)</param>
-    /// <param name="templateSetId">Planned set it covers, null for an extra set</param>
-    /// <param name="advanceTrainingTechniques">Technique applied (copied from the planned set)</param>
+    /// <summary>Registers a performed set (or a mini-set of an existing main set) in this session</summary>
+    /// <param name="exerciseId">Exercise actually performed (it may replace the planned one; ignored for mini-sets which inherit their parent's exercise)</param>
+    /// <param name="templateSetId">Planned set it covers, null for an extra set (ignored for mini-sets which inherit their parent's planned set)</param>
+    /// <param name="advanceTrainingTechniques">Technique applied (copied from the planned set; ignored for mini-sets which inherit their parent's technique)</param>
     /// <param name="superSetGroupId">Superset it was performed in: the planned one, one improvised in the session or none</param>
     /// <param name="repetitions">Reps completed</param>
     /// <param name="weight">Load in kg</param>
-    /// <param name="rpe">RPE (1-10)</param>
+    /// <param name="rpe">RPE (1-10). Mini-sets are always taken to failure (RPE 10)</param>
     /// <param name="isBodyWeight">Whether it was bodyweight only</param>
+    /// <param name="parentSetId">Main set ID when registering a mini-set (drop set, myo-rep, rest-pause)</param>
     /// <returns>The new set</returns>
     public Set RegisterSet
     (
@@ -163,12 +164,36 @@ public sealed class TrainingSession : AggregateRoot<Guid>
         int repetitions,
         decimal weight,
         decimal rpe,
-        bool isBodyWeight
+        bool isBodyWeight,
+        Guid? parentSetId = null
     )
     {
         EnsureInProgress();
-        // A planned set is covered once: to change it the registered set is updated
-        if(templateSetId is not null && _sets.Any(s => s.TemplateSetId == templateSetId))
+        if (parentSetId is Guid pid)
+        {
+            Set parent = GetSet(pid);
+            if (parent.IsMiniSet || !parent.AdvanceTrainingTechniques.SupportsMiniSets)
+                throw new MiniSetNotSupportedDomainException();
+
+            // Mini-sets are always taken to failure (RPE 10) and inherit the exercise, technique, superset and planned set of their parent
+            Set miniSet = Set.Create
+            (
+                parent.ExerciseId,
+                repetitions,
+                isBodyWeight,
+                parent.AdvanceTrainingTechniques,
+                weight,
+                Set.MaxRPE,
+                parent.SuperSetGroupId,
+                parent.TemplateSetId,
+                parent.Id
+            );
+            _sets.Add(miniSet);
+            return miniSet;
+        }
+
+        // A planned set is covered by at most one main set: to change it the registered set is updated
+        if(templateSetId is not null && _sets.Any(s => s.TemplateSetId == templateSetId && s.ParentSetId is null))
             throw new TemplateSetAlreadyRegisteredDomainException();
         Set set = Set.Create
         (
@@ -185,11 +210,24 @@ public sealed class TrainingSession : AggregateRoot<Guid>
         return set;
     }
 
-    /// <summary>Corrects a registered set, including the exercise performed</summary>
+    /// <summary>Corrects a registered set, including the exercise performed. Mini-sets keep their parent's exercise and RPE 10</summary>
     public void UpdateSet(Guid setId, Guid exerciseId, int repetitions, decimal weight, decimal rpe, bool isBodyWeight)
     {
         EnsureInProgress();
-        GetSet(setId).Update(exerciseId, repetitions, weight, rpe, isBodyWeight);
+        Set set = GetSet(setId);
+        if (set.IsMiniSet)
+        {
+            set.Update(set.ExerciseId, repetitions, weight, Set.MaxRPE, isBodyWeight);
+            return;
+        }
+
+        bool exerciseChanged = set.ExerciseId != exerciseId;
+        set.Update(exerciseId, repetitions, weight, rpe, isBodyWeight);
+        if (exerciseChanged)
+        {
+            foreach (var child in _sets.Where(s => s.ParentSetId == set.Id))
+                child.ChangeExercise(exerciseId);
+        }
     }
 
     /// <summary>
@@ -202,15 +240,19 @@ public sealed class TrainingSession : AggregateRoot<Guid>
     {
         EnsureInProgress();
         List<Set> sets = setIds.Distinct().Select(GetSet).ToList();
+        HashSet<Guid> parentIds = sets.Select(s => s.Id).ToHashSet();
         foreach (var set in sets)
             set.SetSuperSet(superSetGroupId);
+        foreach (var child in _sets.Where(s => s.ParentSetId is Guid p && parentIds.Contains(p)))
+            child.SetSuperSet(superSetGroupId);
     }
 
-    /// <summary>Removes a registered set</summary>
+    /// <summary>Removes a registered set (and its mini-sets, if it is a main set)</summary>
     public void RemoveSet(Guid setId)
     {
         EnsureInProgress();
-        _sets.Remove(GetSet(setId));
+        Set set = GetSet(setId);
+        _sets.RemoveAll(s => s.Id == set.Id || s.ParentSetId == set.Id);
     }
 
     private Set GetSet(Guid setId)

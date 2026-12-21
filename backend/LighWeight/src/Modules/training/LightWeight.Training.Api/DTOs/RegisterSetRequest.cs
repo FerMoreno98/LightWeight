@@ -2,6 +2,7 @@ namespace LightWeight.Training.Api.DTOs;
 
 /// <param name="TemplateSetId">Planned set it covers, null for an extra set</param>
 /// <param name="SuperSetGroupId">Superset it was performed in (planned, improvised or none)</param>
+/// <param name="ParentSetId">Main set ID when registering a mini-set (drop, myo-rep, rest-pause)</param>
 public sealed record RegisterSetRequest
 (
     Guid ExerciseId,
@@ -10,7 +11,8 @@ public sealed record RegisterSetRequest
     decimal Weight,
     decimal RPE,
     bool IsBodyWeight,
-    Guid? SuperSetGroupId
+    Guid? SuperSetGroupId,
+    Guid? ParentSetId = null
 );
 
 public sealed record AssignSuperSetRequest(List<Guid> SetIds, Guid? SuperSetGroupId);

@@ -1,3 +1,5 @@
+using LightWeight.Training.Application.Commands.TemplateSets.CreateTemplateSet;
+using LightWeight.Training.Application.Commands.TemplateSets.UpdateTemplateSet;
 using LightWeight.Training.Application.Commands.TrainingSessions.ChangeTrainingSessionLocation;
 using LightWeight.Training.Application.Commands.TrainingSessions.CreateTrainingSession;
 using LightWeight.Training.Application.Commands.TrainingSessions.DiscardTrainingSession;
@@ -744,5 +746,82 @@ public class TrainingSessionTests
         Assert.NotNull(result.Session);
         Assert.Equal(soria.Id, result.Session.LocationId);
         Assert.Equal("Soria", result.Session.LocationName);
+    }
+
+    // ---------------------------------------------------------------- RestPause & Mini-sets
+
+    [Fact]
+    public async Task CreateAndUpdateTemplateSet_WithRestPause_SavesTechniqueAndValidatesMutualExclusivity()
+    {
+        var scenario = new Scenario();
+        var createHandler = new CreateTemplateSetCommandHandler(scenario.Programs, scenario.UOW, scenario.Exercises);
+        var createValidator = new CreateTemplateSetCommandValidator();
+        var updateValidator = new UpdateTemplateSetCommandValidator();
+
+        var validCreate = new CreateTemplateSetCommand(
+            scenario.Bench.Id, scenario.TemplateSession.Id, scenario.UserId,
+            10, 12, false, false, false, 9m, 1, ["Chest"], IsRestPause: true);
+        Assert.True(createValidator.Validate(validCreate).IsValid);
+
+        var invalidCreate = validCreate with { IsMyoRep = true };
+        Assert.False(createValidator.Validate(invalidCreate).IsValid);
+
+        await createHandler.HandleAsync(validCreate, default);
+        TemplateSet created = scenario.TemplateSession.TemplateExercises.Last();
+        Assert.True(created.AdvanceTrainingTechniques!.IsRestPause);
+
+        var updateHandler = new UpdateTemplateSetCommandHandler(scenario.Programs, scenario.UOW);
+        var invalidUpdate = new UpdateTemplateSetCommand(
+            scenario.TemplateSession.Id, scenario.UserId, created.Id,
+            10, 12, true, false, false, 9m, ["Chest"], IsRestPause: true);
+        Assert.False(updateValidator.Validate(invalidUpdate).IsValid);
+
+        var validUpdate = invalidUpdate with { IsDropSet = false };
+        await updateHandler.HandleAsync(validUpdate, default);
+        Assert.True(created.AdvanceTrainingTechniques!.IsRestPause);
+    }
+
+    [Fact]
+    public async Task RegisterSet_MiniSet_LinksToParentSetAndReturnsParentIdInWorkout()
+    {
+        var scenario = new Scenario();
+        TrainingSession session = scenario.StartSession();
+        // PlannedSet in Scenario is a DropSet
+        Guid mainId = await scenario.RegisterHandler().HandleAsync(
+            new RegisterSetCommand(session.Id, scenario.UserId, scenario.Bench.Id, scenario.PlannedSet.Id, 10, 80m, 9m, false), default);
+
+        Guid miniId = await scenario.RegisterHandler().HandleAsync(
+            new RegisterSetCommand(session.Id, scenario.UserId, Guid.Empty, null, 6, 60m, 10m, false, null, mainId), default);
+
+        var workout = await scenario.WorkoutHandler().HandleAsync(new GetSessionWorkoutQuery(scenario.TemplateSession.Id, scenario.UserId), default);
+        Assert.Equal(2, workout.Session!.Sets.Count);
+        var miniDto = workout.Session.Sets.Single(s => s.Id == miniId);
+        Assert.Equal(mainId, miniDto.ParentSetId);
+        Assert.Equal(scenario.Bench.Id, miniDto.ExerciseId);
+        Assert.Equal(scenario.PlannedSet.Id, miniDto.TemplateSetId);
+        Assert.Equal(10m, miniDto.RPE);
+    }
+
+    [Fact]
+    public async Task GetPreviousPerformance_ReturnsNestedMiniSetsOnMainSet()
+    {
+        var scenario = new Scenario();
+        var performedAt = DateTime.UtcNow.AddDays(-7);
+        scenario.Sessions.GetLastSetsOfExercisesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>())
+            .Returns(new List<ExercisePerformance>
+            {
+                new(scenario.Bench.Id, Guid.CreateVersion7(), performedAt, new List<PerformedSet>
+                {
+                    new(15, 12m, 9m, false, [new(5, 12m, 10m, false), new(4, 12m, 10m, false)])
+                })
+            });
+
+        var result = await scenario.PreviousHandler().HandleAsync(
+            new GetPreviousPerformanceQuery([scenario.Bench.Id], null, scenario.UserId), default);
+
+        var main = Assert.Single(Assert.Single(result).Sets);
+        Assert.NotNull(main.MiniSets);
+        Assert.Equal([5, 4], main.MiniSets!.Select(m => m.Repetitions));
+        Assert.All(main.MiniSets!, m => Assert.Equal(10m, m.RPE));
     }
 }

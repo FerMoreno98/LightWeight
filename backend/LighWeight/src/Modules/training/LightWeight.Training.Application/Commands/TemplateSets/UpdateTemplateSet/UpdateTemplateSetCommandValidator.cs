@@ -26,7 +26,7 @@ public class UpdateTemplateSetCommandValidator : AbstractValidator<UpdateTemplat
             .InclusiveBetween(1, 10);
 
         RuleFor(x => x)
-            .Must(x => (x.IsDropSet ? 1 : 0) + (x.IsCluster ? 1 : 0) + (x.IsMyoRep ? 1 : 0) <= 1)
+            .Must(x => (x.IsDropSet ? 1 : 0) + (x.IsCluster ? 1 : 0) + (x.IsMyoRep ? 1 : 0) + (x.IsRestPause ? 1 : 0) <= 1)
             .WithMessage("There can't be 2 or more advance techniques at the same set");
 
         RuleForEach(x => x.AimMuscleGroups)

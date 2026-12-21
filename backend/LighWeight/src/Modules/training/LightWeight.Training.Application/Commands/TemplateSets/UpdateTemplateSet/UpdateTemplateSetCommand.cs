@@ -15,5 +15,6 @@ public sealed record UpdateTemplateSetCommand
     bool IsMyoRep,
     bool IsCluster,
     decimal ExpectedRPE,
-    List<string> AimMuscleGroups
+    List<string> AimMuscleGroups,
+    bool IsRestPause = false
 ) : ICommand;

@@ -14,5 +14,6 @@ public sealed record CreateTemplateSetCommand
     bool IsCluster,
     decimal ExpectedRPE,
     int Series,
-    List<string> AimMuscleGroups
+    List<string> AimMuscleGroups,
+    bool IsRestPause = false
 ) : ICommand;

@@ -78,7 +78,15 @@ public sealed class GetPreviousPerformanceQueryHandler : IQueryHandler<GetPrevio
             (
                 s.Performance.ExerciseId,
                 s.Performance.PerformedAt,
-                s.Performance.Sets.Select(set => new PreviousSetResponse(set.Repetitions, set.Weight, set.RPE, set.IsBodyWeight)).ToList(),
+                s.Performance.Sets.Select(set => new PreviousSetResponse(
+                    set.Repetitions,
+                    set.Weight,
+                    set.RPE,
+                    set.IsBodyWeight,
+                    set.MiniSets is { Count: > 0 } minis
+                        ? minis.Select(m => new PreviousMiniSetResponse(m.Repetitions, m.Weight, m.RPE, m.IsBodyWeight)).ToList()
+                        : null
+                )).ToList(),
                 s.Performance.LocationId,
                 s.Performance.LocationId is Guid locId ? locationNames.GetValueOrDefault(locId) : null,
                 s.IsFromOtherLocation

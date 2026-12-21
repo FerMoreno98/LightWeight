@@ -42,8 +42,8 @@ public sealed class UpdateTemplateSetCommandHandler : ICommandHandler<UpdateTemp
         (
             command.IsDropSet,
             command.IsCluster,
-            command.IsMyoRep      
-
+            command.IsMyoRep,
+            command.IsRestPause
         );
         List<MuscleGroups> aimGroups = new List<MuscleGroups>();
         foreach(var muscleGroup in command.AimMuscleGroups)

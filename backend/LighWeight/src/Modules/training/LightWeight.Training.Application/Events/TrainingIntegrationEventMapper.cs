@@ -30,9 +30,22 @@ internal static class TrainingIntegrationEventMapper
         Mesocycle mesocycle = macrocycle.Mesocycles.Single(m => m.Microcycles.Any(w => w.Id == session.MicrocycleId));
         Microcycle week = mesocycle.Microcycles.Single(w => w.Id == session.MicrocycleId);
 
-        // The sets come in the order they were registered (the repository loads them by their Guid v7 id);
-        // the event makes that order explicit so consumers don't depend on how ids are generated
-        List<PerformedSetSnapshot> sets = session.Sets
+        // Main sets come in the order they were registered; each parent is immediately followed by its own mini-sets
+        // so history and projections keep mini-sets grouped right after the set they extend
+        var miniSetsByParent = session.Sets
+            .Where(s => s.ParentSetId is not null)
+            .GroupBy(s => s.ParentSetId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var orderedSets = new List<Set>(session.Sets.Count);
+        foreach (Set main in session.Sets.Where(s => s.ParentSetId is null))
+        {
+            orderedSets.Add(main);
+            if (miniSetsByParent.TryGetValue(main.Id, out var minis))
+                orderedSets.AddRange(minis);
+        }
+
+        List<PerformedSetSnapshot> sets = orderedSets
             .Select((set, index) => SetSnapshot(set, index + 1, exercises, plannedSets))
             .ToList();
 
@@ -97,6 +110,7 @@ internal static class TrainingIntegrationEventMapper
             { IsDropSet: true } => "DropSet",
             { IsCluster: true } => "Cluster",
             { IsMyoRep: true } => "MyoRep",
+            { IsRestPause: true } => "RestPause",
             _ => null
         };
 }

@@ -50,6 +50,7 @@ internal static class Converters
         if (technique.IsDropSet) return "DropSet";
         if (technique.IsCluster) return "Cluster";
         if (technique.IsMyoRep) return "MyoRep";
+        if (technique.IsRestPause) return "RestPause";
         return null;
     }
 }

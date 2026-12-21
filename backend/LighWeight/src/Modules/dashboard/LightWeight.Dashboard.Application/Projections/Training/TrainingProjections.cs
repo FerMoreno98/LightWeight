@@ -37,7 +37,7 @@ public sealed class TrainingSetProjection
     public decimal Weight { get; set; }
     public decimal Rpe { get; set; }
     public bool IsBodyWeight { get; set; }
-    /// <summary>"DropSet", "Cluster", "MyoRep" or null</summary>
+    /// <summary>"DropSet", "Cluster", "MyoRep", "RestPause" or null</summary>
     public string? Technique { get; set; }
     public bool IsPlanned { get; set; }
     public List<string> ExerciseMuscleGroups { get; set; } = [];

@@ -13,5 +13,6 @@ public sealed record CreateTemplateSetRequest
     bool IsCluster,
     decimal ExpectedRPE,
     int Series,
-    List<string> AimMuscleGroups
+    List<string> AimMuscleGroups,
+    bool IsRestPause = false
 );

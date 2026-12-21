@@ -20,13 +20,23 @@ public class SetConfiguration : IEntityTypeConfiguration<Set>
         builder.Property(s => s.RPE).HasColumnName("RPE").HasColumnType("decimal(3,1)").IsRequired();
         builder.Property(s => s.SuperSetGroupId).HasColumnName("SuperSetGroupId");
         builder.Property(s => s.TemplateSetId).HasColumnName("TemplateSetId");
+        builder.Property(s => s.ParentSetId).HasColumnName("ParentSetId");
         builder.HasIndex(s => s.ExerciseId).HasDatabaseName("Ix_Set_ExerciseId");
+        builder.HasIndex(s => s.ParentSetId).HasDatabaseName("Ix_Set_ParentSetId");
         builder.ComplexProperty(s => s.AdvanceTrainingTechniques, a =>
         {
             a.Property(x => x.IsDropSet).HasColumnName("AdvanceTrainingTechniques_IsDropSet").IsRequired();
             a.Property(x => x.IsCluster).HasColumnName("AdvanceTrainingTechniques_IsCluster").IsRequired();
             a.Property(x => x.IsMyoRep).HasColumnName("AdvanceTrainingTechniques_IsMyoRep").IsRequired();
+            a.Property(x => x.IsRestPause).HasColumnName("AdvanceTrainingTechniques_IsRestPause").HasDefaultValue(false).IsRequired();
         });
+
+        builder.HasOne<Set>()
+            .WithMany()
+            .HasForeignKey(s => s.ParentSetId)
+            .HasPrincipalKey(s => s.Id)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasOne<Exercise>()
             .WithMany()

@@ -34,4 +34,13 @@ public sealed record GetPreviousPerformanceResponse
     bool IsFromOtherLocation = false
 );
 
-public sealed record PreviousSetResponse(int Repetitions, decimal Weight, decimal RPE, bool IsBodyWeight);
+public sealed record PreviousSetResponse
+(
+    int Repetitions,
+    decimal Weight,
+    decimal RPE,
+    bool IsBodyWeight,
+    IReadOnlyList<PreviousMiniSetResponse>? MiniSets = null
+);
+
+public sealed record PreviousMiniSetResponse(int Repetitions, decimal Weight, decimal RPE, bool IsBodyWeight);

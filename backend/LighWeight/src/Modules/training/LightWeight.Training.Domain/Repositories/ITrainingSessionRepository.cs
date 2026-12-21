@@ -33,7 +33,9 @@ public interface ITrainingSessionRepository
     );
 }
 
-/// <summary>Sets of an exercise performed in one session</summary>
+/// <summary>Sets of an exercise performed in one session (main sets, each carrying its mini-sets if any)</summary>
 public sealed record ExercisePerformance(Guid ExerciseId, Guid TrainingSessionId, DateTime PerformedAt, IReadOnlyList<PerformedSet> Sets, Guid? LocationId = null);
 
-public sealed record PerformedSet(int Repetitions, decimal Weight, decimal RPE, bool IsBodyWeight);
+public sealed record PerformedSet(int Repetitions, decimal Weight, decimal RPE, bool IsBodyWeight, IReadOnlyList<PerformedMiniSet>? MiniSets = null);
+
+public sealed record PerformedMiniSet(int Repetitions, decimal Weight, decimal RPE, bool IsBodyWeight);

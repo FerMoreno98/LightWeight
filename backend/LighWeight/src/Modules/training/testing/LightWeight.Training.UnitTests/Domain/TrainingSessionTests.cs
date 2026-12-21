@@ -347,4 +347,131 @@ public class TrainingSessionTests
 
         Assert.Throws<TrainingSessionFinishedDomainException>(() => session.ChangeLocation(Guid.CreateVersion7()));
     }
+
+    // ---------------------------------------------------------------- Techniques & Mini-sets
+
+    [Fact]
+    public void AdvanceTrainingTechniques_RestPause_SupportsMiniSetsAndRejectsCombinations()
+    {
+        var dropSet = AdvanceTrainingTechniques.Create(true, false, false, false);
+        var cluster = AdvanceTrainingTechniques.Create(false, true, false, false);
+        var myoRep = AdvanceTrainingTechniques.Create(false, false, true, false);
+        var restPause = AdvanceTrainingTechniques.Create(false, false, false, true);
+
+        Assert.True(dropSet.SupportsMiniSets);
+        Assert.True(myoRep.SupportsMiniSets);
+        Assert.True(restPause.IsRestPause);
+        Assert.True(restPause.SupportsMiniSets);
+        Assert.False(cluster.SupportsMiniSets);
+        Assert.False(AdvanceTrainingTechniques.None.SupportsMiniSets);
+
+        Assert.Throws<AdvanceTrainingTechniquesExceptions>(() => AdvanceTrainingTechniques.Create(false, false, true, true));
+        Assert.Throws<AdvanceTrainingTechniquesExceptions>(() => AdvanceTrainingTechniques.Create(true, false, false, true));
+    }
+
+    [Theory]
+    [InlineData(true, false, false, false)]  // DropSet
+    [InlineData(false, false, true, false)]  // MyoRep
+    [InlineData(false, false, false, true)]  // RestPause
+    public void RegisterSet_MiniSetUnderSupportedTechnique_InheritsParentAndForcesRpeTen(
+        bool isDropSet, bool isCluster, bool isMyoRep, bool isRestPause)
+    {
+        // Arrange
+        TrainingSession session = StartSession();
+        var exerciseId = Guid.CreateVersion7();
+        var templateSetId = Guid.CreateVersion7();
+        var superSetGroupId = Guid.CreateVersion7();
+        var technique = AdvanceTrainingTechniques.Create(isDropSet, isCluster, isMyoRep, isRestPause);
+        Set main = session.RegisterSet(exerciseId, templateSetId, technique, superSetGroupId, 15, 12m, 9m, false);
+
+        // Act
+        Set mini1 = session.RegisterSet(Guid.Empty, null, AdvanceTrainingTechniques.None, null, 5, 12m, 7m, false, main.Id);
+        Set mini2 = session.RegisterSet(Guid.Empty, null, AdvanceTrainingTechniques.None, null, 4, 10m, 8m, false, main.Id);
+
+        // Assert
+        Assert.Equal(3, session.Sets.Count);
+        Assert.True(mini1.IsMiniSet);
+        Assert.Equal(main.Id, mini1.ParentSetId);
+        Assert.Equal(exerciseId, mini1.ExerciseId);
+        Assert.Equal(templateSetId, mini1.TemplateSetId);
+        Assert.Equal(technique, mini1.AdvanceTrainingTechniques);
+        Assert.Equal(superSetGroupId, mini1.SuperSetGroupId);
+        Assert.Equal(Set.MaxRPE, mini1.RPE);
+        Assert.Equal((5, 12m), (mini1.Repetitions, mini1.Weight));
+        Assert.Equal((4, 10m, Set.MaxRPE), (mini2.Repetitions, mini2.Weight, mini2.RPE));
+    }
+
+    [Fact]
+    public void RegisterSet_MiniSetUnderClusterOrNormalSetOrAnotherMiniSet_ThrowsDomainException()
+    {
+        TrainingSession session = StartSession();
+        var exerciseId = Guid.CreateVersion7();
+        Set normal = session.RegisterSet(exerciseId, null, AdvanceTrainingTechniques.None, null, 10, 50m, 8m, false);
+        Set cluster = session.RegisterSet(exerciseId, null, AdvanceTrainingTechniques.Create(false, true, false), null, 6, 80m, 9m, false);
+        Set myoRep = session.RegisterSet(exerciseId, null, AdvanceTrainingTechniques.Create(false, false, true), null, 15, 12m, 9m, false);
+        Set mini = session.RegisterSet(exerciseId, null, AdvanceTrainingTechniques.None, null, 5, 12m, 10m, false, myoRep.Id);
+
+        Assert.Throws<MiniSetNotSupportedDomainException>(() =>
+            session.RegisterSet(exerciseId, null, AdvanceTrainingTechniques.None, null, 4, 50m, 10m, false, normal.Id));
+        Assert.Throws<MiniSetNotSupportedDomainException>(() =>
+            session.RegisterSet(exerciseId, null, AdvanceTrainingTechniques.None, null, 2, 80m, 10m, false, cluster.Id));
+        Assert.Throws<MiniSetNotSupportedDomainException>(() =>
+            session.RegisterSet(exerciseId, null, AdvanceTrainingTechniques.None, null, 3, 12m, 10m, false, mini.Id));
+    }
+
+    [Fact]
+    public void UpdateSet_MiniSet_KeepsParentExerciseAndRpeTen_AndParentExerciseChangePropagates()
+    {
+        TrainingSession session = StartSession();
+        var originalExercise = Guid.CreateVersion7();
+        var replacementExercise = Guid.CreateVersion7();
+        var restPause = AdvanceTrainingTechniques.Create(false, false, false, true);
+        Set main = session.RegisterSet(originalExercise, Guid.CreateVersion7(), restPause, null, 10, 40m, 9m, false);
+        Set mini = session.RegisterSet(originalExercise, null, AdvanceTrainingTechniques.None, null, 4, 40m, 10m, false, main.Id);
+
+        session.UpdateSet(mini.Id, replacementExercise, 5, 35m, 7m, false);
+        Assert.Equal(originalExercise, mini.ExerciseId);
+        Assert.Equal(Set.MaxRPE, mini.RPE);
+        Assert.Equal((5, 35m), (mini.Repetitions, mini.Weight));
+
+        session.UpdateSet(main.Id, replacementExercise, 10, 40m, 9m, false);
+        Assert.Equal(replacementExercise, main.ExerciseId);
+        Assert.Equal(replacementExercise, mini.ExerciseId);
+    }
+
+    [Fact]
+    public void RemoveSet_MainSet_CascadesToItsMiniSets_AndRemovingSingleMiniSetKeepsMain()
+    {
+        TrainingSession session = StartSession();
+        var templateSetId = Guid.CreateVersion7();
+        var myoRep = AdvanceTrainingTechniques.Create(false, false, true);
+        Set main = session.RegisterSet(Guid.CreateVersion7(), templateSetId, myoRep, null, 15, 10m, 9m, false);
+        Set mini1 = session.RegisterSet(Guid.Empty, null, AdvanceTrainingTechniques.None, null, 5, 10m, 10m, false, main.Id);
+        Set mini2 = session.RegisterSet(Guid.Empty, null, AdvanceTrainingTechniques.None, null, 4, 10m, 10m, false, main.Id);
+
+        session.RemoveSet(mini1.Id);
+        Assert.Equal(2, session.Sets.Count);
+        Assert.Contains(mini2, session.Sets);
+
+        session.RemoveSet(main.Id);
+        Assert.Empty(session.Sets);
+    }
+
+    [Fact]
+    public void AssignSuperSet_OnMainSet_PropagatesToMiniSets()
+    {
+        TrainingSession session = StartSession();
+        var myoRep = AdvanceTrainingTechniques.Create(false, false, true);
+        Set main = session.RegisterSet(Guid.CreateVersion7(), null, myoRep, null, 15, 10m, 9m, false);
+        Set mini = session.RegisterSet(Guid.Empty, null, AdvanceTrainingTechniques.None, null, 5, 10m, 10m, false, main.Id);
+        var groupId = Guid.CreateVersion7();
+
+        session.AssignSuperSet([main.Id], groupId);
+        Assert.Equal(groupId, main.SuperSetGroupId);
+        Assert.Equal(groupId, mini.SuperSetGroupId);
+
+        session.AssignSuperSet([main.Id], null);
+        Assert.Null(main.SuperSetGroupId);
+        Assert.Null(mini.SuperSetGroupId);
+    }
 }

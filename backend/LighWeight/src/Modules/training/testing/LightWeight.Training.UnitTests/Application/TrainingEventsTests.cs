@@ -255,4 +255,30 @@ public class TrainingEventsTests
                 e.OccurredAtUtc == domainEvent.OccurredAtUtc),
             Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task SessionFinished_WithRestPauseAndMiniSets_MapsTechniqueGroupsMiniSetsAfterParentAndCountsEachInPlannedMuscles()
+    {
+        // Arrange: register main RestPause set, then another set, then go back and register a mini-set for the first
+        var scenario = new Scenario();
+        var session = TrainingSession.Create(scenario.Week.Id, scenario.UserId, "Torso B", Now.AddHours(-1), null, 8, 7, 3, Guid.CreateVersion7());
+        Set main = session.RegisterSet(scenario.Bench.Id, scenario.PlannedSetId, AdvanceTrainingTechniques.Create(false, false, false, true), null, 12, 80m, 9m, false);
+        Set second = session.RegisterSet(scenario.Dumbbells.Id, null, AdvanceTrainingTechniques.None, null, 10, 30m, 8m, false);
+        Set mini = session.RegisterSet(Guid.Empty, null, AdvanceTrainingTechniques.None, null, 4, 80m, 10m, false, main.Id);
+        session.Finish(Now);
+        scenario.Sessions.GetByIdAsync(session.Id).Returns(session);
+
+        // Act
+        await scenario.DomainHandler().HandleAsync((TrainingSessionFinishedDomainEvent)session.DomainEvents.Single());
+
+        // Assert: mini-set is ordered immediately after its parent (Order 2), carries "RestPause", RPE 10 and PlannedMuscleGroups
+        var published = Assert.Single(scenario.Published());
+        Assert.Equal([main.Id, mini.Id, second.Id], published.Sets.Select(s => s.SetId));
+        Assert.Equal([1, 2, 3], published.Sets.Select(s => s.Order));
+        Assert.Equal("RestPause", published.Sets[0].Technique);
+        Assert.Equal("RestPause", published.Sets[1].Technique);
+        Assert.Equal(10m, published.Sets[1].Rpe);
+        Assert.True(published.Sets[1].IsPlanned);
+        Assert.Equal(["Chest"], published.Sets[1].PlannedMuscleGroups!);
+    }
 }

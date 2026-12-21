@@ -30,3 +30,10 @@ public sealed class InvalidSetValuesDomainException : TrainingDomainException
 
     }
 }
+public sealed class MiniSetNotSupportedDomainException : TrainingDomainException
+{
+    public MiniSetNotSupportedDomainException() : base("Mini-sets can only be registered under a main drop set, myo-rep or rest-pause set")
+    {
+
+    }
+}
