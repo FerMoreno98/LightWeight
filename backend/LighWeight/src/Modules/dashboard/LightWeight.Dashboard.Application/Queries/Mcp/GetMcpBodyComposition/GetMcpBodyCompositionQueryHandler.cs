@@ -1,6 +1,7 @@
 using LightWeight.Dashboard.Application.Calculations;
 using LightWeight.Dashboard.Application.Projections.BodyMetrics;
 using LightWeight.Dashboard.Application.Projections.UserProfile;
+using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetBodyFatEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetPerimetersEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetSkinFoldsEvolution;
 using LightWeight.shared.Mediator;
@@ -41,6 +42,7 @@ public sealed class GetMcpBodyCompositionQueryHandler : IQueryHandler<GetMcpBody
         List<WeightProjection> weights = await _bodyMetrics.GetWeightsAsync(query.UserId, ct);
         List<PerimetersProjection> perimeters = await _bodyMetrics.GetPerimetersAsync(query.UserId, ct);
         List<SkinFoldsProjection> skinFolds = await _bodyMetrics.GetSkinFoldsAsync(query.UserId, ct);
+        List<BodyFatProjection> bodyFat = await _bodyMetrics.GetBodyFatAsync(query.UserId, ct);
         string? sex = await _profiles.GetSexAsync(query.UserId, ct);
 
         List<WeeklyAverage> allWeeklyWeights = WeeklyAverages.Calculate(weights.Select(w => (w.MeasuredAt, w.Weight)));
@@ -98,6 +100,20 @@ public sealed class GetMcpBodyCompositionQueryHandler : IQueryHandler<GetMcpBody
             ))
             .ToList();
 
-        return new McpBodyCompositionResponse(weeks, weeklyPoints, windowPerimeters, windowSkinFolds);
+        List<BodyFatPoint> windowBodyFat = bodyFat
+            .Where(b => b.MeasuredAt >= cutoffUtc)
+            .Select(b => new BodyFatPoint
+            (
+                b.MeasuredAt,
+                b.Percentage,
+                b.Source,
+                b.MinPercentage,
+                b.MaxPercentage,
+                b.ReliabilityScore,
+                b.Notes
+            ))
+            .ToList();
+
+        return new McpBodyCompositionResponse(weeks, weeklyPoints, windowPerimeters, windowSkinFolds, windowBodyFat);
     }
 }

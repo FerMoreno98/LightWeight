@@ -1,3 +1,4 @@
+using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetBodyFatEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetPerimetersEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetSkinFoldsEvolution;
 using LightWeight.shared.Mediator;
@@ -6,7 +7,7 @@ namespace LightWeight.Dashboard.Application.Queries.Mcp.GetMcpBodyComposition;
 
 /// <summary>
 /// Bounded body composition history for MCP: weekly body weight averages with week-over-week deltas,
-/// plus perimeter and skinfold measurements (with estimated body fat %) inside the lookback window
+/// plus perimeter, skinfold (with Yuhasz body fat %) and direct/estimated body fat measurements inside the lookback window
 /// </summary>
 /// <param name="Weeks">Lookback window in weeks (clamped to 1..52)</param>
 public sealed record GetMcpBodyCompositionQuery(Guid UserId, int Weeks = 12) : IQuery<McpBodyCompositionResponse>;
@@ -16,7 +17,8 @@ public sealed record McpBodyCompositionResponse
     int WindowWeeks,
     List<McpWeeklyWeightPoint> WeeklyWeights,
     List<PerimetersPoint> Perimeters,
-    List<SkinFoldsPoint> SkinFolds
+    List<SkinFoldsPoint> SkinFolds,
+    List<BodyFatPoint> BodyFat
 );
 
 /// <param name="WeekStart">Monday of the ISO week</param>

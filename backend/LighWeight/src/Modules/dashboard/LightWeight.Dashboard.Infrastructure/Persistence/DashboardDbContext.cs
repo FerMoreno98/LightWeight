@@ -11,6 +11,7 @@ public class DashboardDbContext(DbContextOptions<DashboardDbContext> options) : 
     public DbSet<WeightProjection> BodyWeights => Set<WeightProjection>();
     public DbSet<PerimetersProjection> BodyPerimeters => Set<PerimetersProjection>();
     public DbSet<SkinFoldsProjection> BodySkinFolds => Set<SkinFoldsProjection>();
+    public DbSet<BodyFatProjection> BodyFat => Set<BodyFatProjection>();
     public DbSet<TrainingSessionProjection> TrainingSessions => Set<TrainingSessionProjection>();
     public DbSet<TrainingSetProjection> TrainingSets => Set<TrainingSetProjection>();
     public DbSet<UserProfileProjection> UserProfiles => Set<UserProfileProjection>();

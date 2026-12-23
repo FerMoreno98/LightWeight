@@ -28,11 +28,18 @@ public sealed class BodyMetricsProjectionStore : IBodyMetricsProjectionStore
     public Task DeleteSkinFoldsAsync(Guid measurementId, Guid userId, CancellationToken ct = default)
         => _context.BodySkinFolds.Where(s => s.MeasurementId == measurementId && s.UserId == userId).ExecuteDeleteAsync(ct);
 
+    public Task UpsertBodyFatAsync(BodyFatProjection projection, CancellationToken ct = default)
+        => UpsertAsync(_context.BodyFat, projection, projection.MeasurementId, ct);
+
+    public Task DeleteBodyFatAsync(Guid measurementId, Guid userId, CancellationToken ct = default)
+        => _context.BodyFat.Where(b => b.MeasurementId == measurementId && b.UserId == userId).ExecuteDeleteAsync(ct);
+
     public async Task ClearUserAsync(Guid userId, CancellationToken ct = default)
     {
         await _context.BodyWeights.Where(w => w.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.BodyPerimeters.Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.BodySkinFolds.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.BodyFat.Where(b => b.UserId == userId).ExecuteDeleteAsync(ct);
     }
 
     public Task<List<WeightProjection>> GetWeightsAsync(Guid userId, CancellationToken ct = default)
@@ -51,6 +58,12 @@ public sealed class BodyMetricsProjectionStore : IBodyMetricsProjectionStore
         => _context.BodySkinFolds.AsNoTracking()
             .Where(s => s.UserId == userId)
             .OrderBy(s => s.MeasuredAt)
+            .ToListAsync(ct);
+
+    public Task<List<BodyFatProjection>> GetBodyFatAsync(Guid userId, CancellationToken ct = default)
+        => _context.BodyFat.AsNoTracking()
+            .Where(b => b.UserId == userId)
+            .OrderBy(b => b.MeasuredAt)
             .ToListAsync(ct);
 
     // Find by id: overwrite every value if it exists, add it otherwise

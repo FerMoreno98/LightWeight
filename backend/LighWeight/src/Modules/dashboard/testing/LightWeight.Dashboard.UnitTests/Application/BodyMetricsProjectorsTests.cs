@@ -183,6 +183,83 @@ public class BodyMetricsProjectorsTests
         Assert.Empty(_store.SkinFolds);
     }
 
+    // ---------------------------------------------------------------- BodyFat
+
+    [Fact]
+    public async Task BodyFatRecorded_StoresEveryField()
+    {
+        // Arrange
+        var @event = new BodyFatRecordedIntegrationEvent(
+            _measurementId, _userId, 15.2m, "PhotoAi", 13.5m, 17.0m, 76, "Espejo distinto al anterior", MeasuredAt, Now);
+
+        // Act
+        await new BodyFatProjector(_store).HandleAsync(@event);
+
+        // Assert
+        BodyFatProjection row = Assert.Single(_store.BodyFat.Values);
+        Assert.Equal(_measurementId, row.MeasurementId);
+        Assert.Equal(_userId, row.UserId);
+        Assert.Equal(MeasuredAt, row.MeasuredAt);
+        Assert.Equal(15.2m, row.Percentage);
+        Assert.Equal("PhotoAi", row.Source);
+        Assert.Equal(13.5m, row.MinPercentage);
+        Assert.Equal(17.0m, row.MaxPercentage);
+        Assert.Equal(76, row.ReliabilityScore);
+        Assert.Equal("Espejo distinto al anterior", row.Notes);
+    }
+
+    [Fact]
+    public async Task BodyFatRecordedAgain_OverwritesTheRow()
+    {
+        // Arrange
+        var projector = new BodyFatProjector(_store);
+        await projector.HandleAsync(new BodyFatRecordedIntegrationEvent(
+            _measurementId, _userId, 16m, "PhotoAi", 14m, 18m, 70, "old", MeasuredAt, Now));
+
+        // Act
+        await projector.HandleAsync(new BodyFatRecordedIntegrationEvent(
+            _measurementId, _userId, 15m, "Dexa", null, null, 95, "DEXA", MeasuredAt.AddDays(-1), Now));
+
+        // Assert
+        BodyFatProjection row = Assert.Single(_store.BodyFat.Values);
+        Assert.Equal(15m, row.Percentage);
+        Assert.Equal("Dexa", row.Source);
+        Assert.Null(row.MinPercentage);
+        Assert.Null(row.MaxPercentage);
+        Assert.Equal(95, row.ReliabilityScore);
+        Assert.Equal("DEXA", row.Notes);
+        Assert.Equal(MeasuredAt.AddDays(-1), row.MeasuredAt);
+    }
+
+    [Fact]
+    public async Task BodyFatDeleted_RemovesTheRow_AndDeletingItAgainDoesNothing()
+    {
+        // Arrange
+        var projector = new BodyFatProjector(_store);
+        await projector.HandleAsync(new BodyFatRecordedIntegrationEvent(
+            _measurementId, _userId, 15m, "Manual", null, null, null, null, MeasuredAt, Now));
+        var deleted = new BodyFatDeletedIntegrationEvent(_measurementId, _userId, MeasuredAt, Now);
+
+        // Act
+        await projector.HandleAsync(deleted);
+        await projector.HandleAsync(deleted);
+
+        // Assert
+        Assert.Empty(_store.BodyFat);
+    }
+
+    [Fact]
+    public async Task BodyFatDeleted_WithAnotherUser_DoesNotRemoveTheRow()
+    {
+        var projector = new BodyFatProjector(_store);
+        await projector.HandleAsync(new BodyFatRecordedIntegrationEvent(
+            _measurementId, _userId, 15m, "PhotoAi", 13.5m, 16.5m, 80, null, MeasuredAt, Now));
+
+        await projector.HandleAsync(new BodyFatDeletedIntegrationEvent(_measurementId, Guid.CreateVersion7(), MeasuredAt, Now));
+
+        Assert.Single(_store.BodyFat);
+    }
+
     // ---------------------------------------------------------------- Isolation
 
     [Fact]

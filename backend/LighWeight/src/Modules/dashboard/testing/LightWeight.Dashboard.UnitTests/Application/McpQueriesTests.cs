@@ -53,6 +53,32 @@ public class McpQueriesTests
         };
     }
 
+    private static void AddBodyFat(
+        InMemoryBodyMetricsProjectionStore store,
+        Guid userId,
+        DateTime at,
+        decimal percentage,
+        string source = "PhotoAi",
+        decimal? min = null,
+        decimal? max = null,
+        int? reliabilityScore = null,
+        string? notes = null)
+    {
+        Guid id = Guid.CreateVersion7();
+        store.BodyFat[id] = new BodyFatProjection
+        {
+            MeasurementId = id,
+            UserId = userId,
+            MeasuredAt = at,
+            Percentage = percentage,
+            Source = source,
+            MinPercentage = min,
+            MaxPercentage = max,
+            ReliabilityScore = reliabilityScore,
+            Notes = notes
+        };
+    }
+
     // ---------------------------------------------------------------- Overview
 
     [Fact]
@@ -144,6 +170,8 @@ public class McpQueriesTests
         Assert.Equal(2, response.Body.WeightWeeksInWindow);
         Assert.Equal(82.5m, response.Body.LatestWaistCm);
         Assert.NotNull(response.Body.LatestEstimatedBodyFatPercent);
+        Assert.Equal("SkinFolds", response.Body.LatestBodyFatSource);
+        Assert.Null(response.Body.LatestBodyFatReliabilityScore);
 
         // Nutrition
         Assert.Equal(2, response.Nutrition.DaysLoggedInWindow);
@@ -210,6 +238,56 @@ public class McpQueriesTests
 
         Assert.Equal(83m, Assert.Single(response.Perimeters).Waist);
         Assert.NotNull(Assert.Single(response.SkinFolds).FatPercentage);
+        Assert.Empty(response.BodyFat);
+    }
+
+    [Fact]
+    public async Task BodyComposition_ReturnsWindowBodyFatWithSourceRangeReliabilityAndNotes()
+    {
+        Guid userId = Guid.CreateVersion7();
+        var bodyStore = new InMemoryBodyMetricsProjectionStore();
+        AddBodyFat(bodyStore, userId, new DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc), 17m, "PhotoAi", 15m, 19m, 70, "Fuera de ventana");
+        AddBodyFat(bodyStore, userId, new DateTime(2026, 11, 18, 8, 0, 0, DateTimeKind.Utc), 15.2m, "PhotoAi", 13.5m, 17.0m, 76, "Espejo distinto al anterior");
+
+        var handler = new GetMcpBodyCompositionQueryHandler(bodyStore, new InMemoryUserProfileProjectionStore(), FixedClock(Now));
+
+        McpBodyCompositionResponse response = await handler.HandleAsync(new GetMcpBodyCompositionQuery(userId, Weeks: 2));
+
+        var entry = Assert.Single(response.BodyFat);
+        Assert.Equal(15.2m, entry.Percentage);
+        Assert.Equal("PhotoAi", entry.Source);
+        Assert.Equal(13.5m, entry.MinPercentage);
+        Assert.Equal(17.0m, entry.MaxPercentage);
+        Assert.Equal(76, entry.ReliabilityScore);
+        Assert.Equal("Espejo distinto al anterior", entry.Notes);
+    }
+
+    [Fact]
+    public async Task Overview_PrefersMostRecentBodyFatAcrossSkinFoldsAndDirectMeasurements()
+    {
+        Guid userId = Guid.CreateVersion7();
+        var bodyStore = new InMemoryBodyMetricsProjectionStore();
+        var profiles = new InMemoryUserProfileProjectionStore();
+        profiles.Profiles[userId] = new UserProfileProjection { UserId = userId, Sex = "Male" };
+
+        // Older skinfold estimate, newer PhotoAi estimate
+        AddSkinFolds(bodyStore, userId, new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc), 80m);
+        DateTime photoAt = new(2026, 11, 20, 8, 0, 0, DateTimeKind.Utc);
+        AddBodyFat(bodyStore, userId, photoAt, 14.8m, "PhotoAi", 13.5m, 16.0m, 81, "Buena luz");
+
+        var handler = new GetMcpOverviewQueryHandler(
+            bodyStore,
+            new InMemoryTrainingProjectionStore(),
+            new InMemoryNutritionProjectionStore(),
+            profiles,
+            FixedClock(Now));
+
+        McpOverviewResponse response = await handler.HandleAsync(new GetMcpOverviewQuery(userId, Weeks: 4));
+
+        Assert.Equal(14.8m, response.Body.LatestEstimatedBodyFatPercent);
+        Assert.Equal(photoAt, response.Body.LatestBodyFatAt);
+        Assert.Equal("PhotoAi", response.Body.LatestBodyFatSource);
+        Assert.Equal(81, response.Body.LatestBodyFatReliabilityScore);
     }
 
     // ---------------------------------------------------------------- Training load

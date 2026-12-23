@@ -66,3 +66,22 @@ public class SkinFoldsProjectionConfiguration : IEntityTypeConfiguration<SkinFol
         builder.HasIndex(s => new { s.UserId, s.MeasuredAt }).HasDatabaseName("Ix_BodySkinFolds_UserId_MeasuredAt");
     }
 }
+
+public class BodyFatProjectionConfiguration : IEntityTypeConfiguration<BodyFatProjection>
+{
+    public void Configure(EntityTypeBuilder<BodyFatProjection> builder)
+    {
+        builder.ToTable("dashboard_BodyFat");
+        builder.HasKey(b => b.MeasurementId);
+        builder.Property(b => b.MeasurementId).ValueGeneratedNever();
+        builder.Property(b => b.UserId).IsRequired();
+        builder.Property(b => b.MeasuredAt).IsRequired();
+        builder.Property(b => b.Percentage).HasColumnType("decimal(5,2)").IsRequired();
+        builder.Property(b => b.Source).HasMaxLength(32).IsRequired();
+        builder.Property(b => b.MinPercentage).HasColumnType("decimal(5,2)");
+        builder.Property(b => b.MaxPercentage).HasColumnType("decimal(5,2)");
+        builder.Property(b => b.ReliabilityScore);
+        builder.Property(b => b.Notes).HasMaxLength(800);
+        builder.HasIndex(b => new { b.UserId, b.MeasuredAt }).HasDatabaseName("Ix_BodyFat_UserId_MeasuredAt");
+    }
+}

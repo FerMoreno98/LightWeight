@@ -56,6 +56,7 @@ public sealed class GetMcpOverviewQueryHandler : IQueryHandler<GetMcpOverviewQue
         List<WeightProjection> weights = await _bodyMetrics.GetWeightsAsync(query.UserId, ct);
         List<PerimetersProjection> perimeters = await _bodyMetrics.GetPerimetersAsync(query.UserId, ct);
         List<SkinFoldsProjection> skinFolds = await _bodyMetrics.GetSkinFoldsAsync(query.UserId, ct);
+        List<BodyFatProjection> bodyFat = await _bodyMetrics.GetBodyFatAsync(query.UserId, ct);
         string? sex = await _profiles.GetSexAsync(query.UserId, ct);
         List<NutritionDayProjection> nutritionDays = await _nutrition.GetDaysAsync(query.UserId, ct);
         List<TrainingSessionProjection> sessions = await _training.GetSessionsAsync(query.UserId, ct);
@@ -63,7 +64,7 @@ public sealed class GetMcpOverviewQueryHandler : IQueryHandler<GetMcpOverviewQue
 
         List<WeeklyAverage> weeklyWeights = WeeklyAverages.Calculate(weights.Select(w => (w.MeasuredAt, w.Weight)));
 
-        McpBodySummary body = BuildBodySummary(weeklyWeights, cutoffWeekStartUtc, perimeters, skinFolds, sex);
+        McpBodySummary body = BuildBodySummary(weeklyWeights, cutoffWeekStartUtc, perimeters, skinFolds, bodyFat, sex);
         McpNutritionSummary nutrition = BuildNutritionSummary(nutritionDays, weeklyWeights, today, cutoffDay, cutoffNutritionWeek);
         McpTrainingSummary training = BuildTrainingSummary(sessions, sets, cutoffUtc);
         McpStrengthHighlights strength = BuildStrengthHighlights(sessions, sets, query.ActiveMacrocycleId);
@@ -86,6 +87,7 @@ public sealed class GetMcpOverviewQueryHandler : IQueryHandler<GetMcpOverviewQue
         DateTime cutoffWeekStartUtc,
         List<PerimetersProjection> perimeters,
         List<SkinFoldsProjection> skinFolds,
+        List<BodyFatProjection> bodyFat,
         string? sex
     )
     {
@@ -109,9 +111,8 @@ public sealed class GetMcpOverviewQueryHandler : IQueryHandler<GetMcpOverviewQue
         }
 
         PerimetersProjection? latestWaist = perimeters.LastOrDefault(p => p.Waist is not null);
-        (decimal? FatPercent, DateTime? MeasuredAt) latestFat = skinFolds
-            .Select(s => (FatPercent: BodyFat.EstimatePercentage(s.Summatory, sex), MeasuredAt: (DateTime?)s.MeasuredAt))
-            .LastOrDefault(x => x.FatPercent is not null);
+        (decimal? FatPercent, DateTime? MeasuredAt, string? Source, int? ReliabilityScore) latestFat =
+            PickLatestBodyFat(skinFolds, bodyFat, sex);
 
         return new McpBodySummary
         (
@@ -123,8 +124,38 @@ public sealed class GetMcpOverviewQueryHandler : IQueryHandler<GetMcpOverviewQue
             latestWaist?.Waist,
             latestWaist?.MeasuredAt,
             latestFat.FatPercent,
-            latestFat.MeasuredAt
+            latestFat.MeasuredAt,
+            latestFat.Source,
+            latestFat.ReliabilityScore
         );
+    }
+
+    private static (decimal? FatPercent, DateTime? MeasuredAt, string? Source, int? ReliabilityScore) PickLatestBodyFat
+    (
+        List<SkinFoldsProjection> skinFolds,
+        List<BodyFatProjection> bodyFat,
+        string? sex
+    )
+    {
+        (decimal? FatPercent, DateTime? MeasuredAt) latestSkinFold = skinFolds
+            .Select(s => (FatPercent: BodyFat.EstimatePercentage(s.Summatory, sex), MeasuredAt: (DateTime?)s.MeasuredAt))
+            .LastOrDefault(x => x.FatPercent is not null);
+
+        BodyFatProjection? latestDirect = bodyFat.Count > 0 ? bodyFat[^1] : null;
+
+        if (latestSkinFold.FatPercent is null && latestDirect is null)
+            return (null, null, null, null);
+
+        if (latestSkinFold.FatPercent is null)
+            return (latestDirect!.Percentage, latestDirect.MeasuredAt, latestDirect.Source, latestDirect.ReliabilityScore);
+
+        if (latestDirect is null)
+            return (latestSkinFold.FatPercent, latestSkinFold.MeasuredAt, "SkinFolds", null);
+
+        // Pick whichever is more recent; on an exact timestamp tie, skinfolds take precedence
+        return latestDirect.MeasuredAt > latestSkinFold.MeasuredAt
+            ? (latestDirect.Percentage, latestDirect.MeasuredAt, latestDirect.Source, latestDirect.ReliabilityScore)
+            : (latestSkinFold.FatPercent, latestSkinFold.MeasuredAt, "SkinFolds", null);
     }
 
     private static McpNutritionSummary BuildNutritionSummary

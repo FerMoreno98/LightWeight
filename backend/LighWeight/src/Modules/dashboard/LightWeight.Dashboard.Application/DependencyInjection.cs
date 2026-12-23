@@ -13,6 +13,7 @@ using LightWeight.Dashboard.Application.Queries.Training.GetTrainingSessions;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingLocations;
 using LightWeight.Dashboard.Application.Queries.Training.GetTrainingVolume;
 using LightWeight.shared.Contracts.Training;
+using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetBodyFatEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetPerimetersEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetSkinFoldsEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetWeightEvolution;
@@ -51,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IQueryHandler<GetWeightEvolutionQuery, WeightEvolutionResponse>, GetWeightEvolutionQueryHandler>();
         services.AddScoped<IQueryHandler<GetPerimetersEvolutionQuery, List<PerimetersPoint>>, GetPerimetersEvolutionQueryHandler>();
         services.AddScoped<IQueryHandler<GetSkinFoldsEvolutionQuery, List<SkinFoldsPoint>>, GetSkinFoldsEvolutionQueryHandler>();
+        services.AddScoped<IQueryHandler<GetBodyFatEvolutionQuery, List<BodyFatPoint>>, GetBodyFatEvolutionQueryHandler>();
 
         // Projectors: integration events of bodymetrics -> projections
         services.AddScoped<IIntegrationEventHandler<WeightRecordedIntegrationEvent>, WeightProjector>();
@@ -59,6 +61,8 @@ public static class DependencyInjection
         services.AddScoped<IIntegrationEventHandler<PerimetersDeletedIntegrationEvent>, PerimetersProjector>();
         services.AddScoped<IIntegrationEventHandler<SkinFoldsRecordedIntegrationEvent>, SkinFoldsProjector>();
         services.AddScoped<IIntegrationEventHandler<SkinFoldsDeletedIntegrationEvent>, SkinFoldsProjector>();
+        services.AddScoped<IIntegrationEventHandler<BodyFatRecordedIntegrationEvent>, BodyFatProjector>();
+        services.AddScoped<IIntegrationEventHandler<BodyFatDeletedIntegrationEvent>, BodyFatProjector>();
 
         // UserProfile: the sex, for the fat percentage of the skinfolds
         services.AddScoped<IIntegrationEventHandler<ProfileRecordedIntegrationEvent>, UserProfileProjector>();

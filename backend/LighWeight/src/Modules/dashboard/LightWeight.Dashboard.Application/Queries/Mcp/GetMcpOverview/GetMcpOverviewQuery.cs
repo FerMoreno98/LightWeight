@@ -41,7 +41,9 @@ public sealed record McpBodySummary
     decimal? LatestWaistCm,
     DateTime? LatestWaistAt,
     decimal? LatestEstimatedBodyFatPercent,
-    DateTime? LatestBodyFatAt
+    DateTime? LatestBodyFatAt,
+    string? LatestBodyFatSource,
+    int? LatestBodyFatReliabilityScore
 );
 
 /// <param name="AverageCaloriesInWindow">Average kcal across days with diary logged inside the window</param>

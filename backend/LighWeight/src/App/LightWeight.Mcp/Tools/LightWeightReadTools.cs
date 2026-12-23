@@ -41,7 +41,8 @@ public sealed class LightWeightReadTools
     [Description(
         "Returns a cross-domain snapshot of the user's recent progress: active training cycle (macrocycle stage Bulk/Cut/Maintenance, " +
         "active mesocycle with injuries/motivation/comments, current microcycle week and volume landmark), weekly body weight trend " +
-        "(kg/week and %/week), latest waist (cm) and estimated body fat (%), recent nutrition averages (kcal and protein g/kg), " +
+        "(kg/week and %/week), latest waist (cm) and latest body fat % (with source such as SkinFolds/PhotoAi/Bioimpedance/Dexa/Manual and optional reliability score), " +
+        "recent nutrition averages (kcal and protein g/kg), " +
         "training load/RPE/wellbeing averages, available training locations, top improving vs flat/regressing exercises in the active " +
         "macrocycle, and overall data coverage dates. Call this first to orient before drilling into specific metrics.")]
     public async Task<string> GetOverviewAsync(
@@ -155,8 +156,9 @@ public sealed class LightWeightReadTools
     [McpServerTool(Name = "get_body_composition", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         "Returns weekly body weight averages (kg, Monday-to-Sunday ISO weeks, with weigh-in count and delta vs previous week), " +
-        "body perimeter measurements (cm), and skinfold measurements (mm, sum of 6 sites, and estimated body fat % when profile sex is set) " +
-        "within the requested lookback window.")]
+        "body perimeter measurements (cm), skinfold measurements (mm, sum of 6 sites, and Yuhasz body fat % when profile sex is set), " +
+        "and direct/estimated body fat % measurements (tagged with source such as PhotoAi/Bioimpedance/Dexa/Manual, optional min/max range, " +
+        "reliabilityScore 0..100, and notes explaining caveats) within the requested lookback window.")]
     public async Task<string> GetBodyCompositionAsync(
         [Description("Lookback window in weeks (default 12, clamped to 1..52).")] int weeks = 12,
         CancellationToken cancellationToken = default)

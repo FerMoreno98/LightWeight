@@ -1,5 +1,6 @@
 using LightWeight.Dashboard.Application.Projections.BodyMetrics;
 using LightWeight.Dashboard.Application.Projections.UserProfile;
+using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetBodyFatEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetPerimetersEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetSkinFoldsEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetWeightEvolution;
@@ -106,10 +107,53 @@ public class BodyMetricsEvolutionQueriesTests
     }
 
     [Fact]
+    public async Task BodyFatEvolution_ReturnsTheMeasurementsOfTheUserFromTheOldest()
+    {
+        // Arrange
+        _store.BodyFat[Guid.CreateVersion7()] = new BodyFatProjection
+        {
+            MeasurementId = Guid.CreateVersion7(),
+            UserId = _userId,
+            MeasuredAt = Monday.AddDays(14),
+            Percentage = 14.5m,
+            Source = "PhotoAi",
+            MinPercentage = 13m,
+            MaxPercentage = 16m,
+            ReliabilityScore = 82,
+            Notes = "Buena luz"
+        };
+        _store.BodyFat[Guid.CreateVersion7()] = new BodyFatProjection
+        {
+            MeasurementId = Guid.CreateVersion7(),
+            UserId = _userId,
+            MeasuredAt = Monday,
+            Percentage = 15.8m,
+            Source = "Bioimpedance"
+        };
+        _store.BodyFat[Guid.CreateVersion7()] = new BodyFatProjection
+        {
+            MeasurementId = Guid.CreateVersion7(),
+            UserId = _otherUser,
+            MeasuredAt = Monday,
+            Percentage = 20m,
+            Source = "Manual"
+        };
+
+        // Act
+        var points = await new GetBodyFatEvolutionQueryHandler(_store).HandleAsync(new GetBodyFatEvolutionQuery(_userId));
+
+        // Assert
+        Assert.Equal(2, points.Count);
+        Assert.Equal(new BodyFatPoint(Monday, 15.8m, "Bioimpedance", null, null, null, null), points[0]);
+        Assert.Equal(new BodyFatPoint(Monday.AddDays(14), 14.5m, "PhotoAi", 13m, 16m, 82, "Buena luz"), points[1]);
+    }
+
+    [Fact]
     public async Task Queries_WithAnEmptyUser_Throw()
     {
         await Assert.ThrowsAsync<ArgumentException>(() => new GetWeightEvolutionQueryHandler(_store).HandleAsync(new GetWeightEvolutionQuery(Guid.Empty)));
         await Assert.ThrowsAsync<ArgumentException>(() => new GetPerimetersEvolutionQueryHandler(_store).HandleAsync(new GetPerimetersEvolutionQuery(Guid.Empty)));
         await Assert.ThrowsAsync<ArgumentException>(() => new GetSkinFoldsEvolutionQueryHandler(_store, _profiles).HandleAsync(new GetSkinFoldsEvolutionQuery(Guid.Empty)));
+        await Assert.ThrowsAsync<ArgumentException>(() => new GetBodyFatEvolutionQueryHandler(_store).HandleAsync(new GetBodyFatEvolutionQuery(Guid.Empty)));
     }
 }

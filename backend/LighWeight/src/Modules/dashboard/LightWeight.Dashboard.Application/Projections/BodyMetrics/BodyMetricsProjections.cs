@@ -52,3 +52,17 @@ public sealed class SkinFoldsProjection
     public decimal? Calf { get; set; }
     public decimal? Summatory { get; set; }
 }
+
+/// <summary>A direct or estimated body fat percentage measurement of a user, with its source and optional reliability metadata</summary>
+public sealed class BodyFatProjection
+{
+    public Guid MeasurementId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime MeasuredAt { get; set; }
+    public decimal Percentage { get; set; }
+    public string Source { get; set; } = string.Empty;
+    public decimal? MinPercentage { get; set; }
+    public decimal? MaxPercentage { get; set; }
+    public int? ReliabilityScore { get; set; }
+    public string? Notes { get; set; }
+}

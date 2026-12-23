@@ -3,6 +3,7 @@ namespace LightWeight.Dashboard.Api;
 using LightWeight.Dashboard.Application.Queries.Nutrition.GetNutritionEvolution;
 using System.Security.Claims;
 using LightWeight.Dashboard.Application.Commands.RebuildProjections;
+using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetBodyFatEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetPerimetersEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetSkinFoldsEvolution;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetWeightEvolution;
@@ -30,6 +31,7 @@ public static class DashboardModule
         group.MapGet("/bodymetrics/weight", GetWeightEvolution);
         group.MapGet("/bodymetrics/perimeters", GetPerimetersEvolution);
         group.MapGet("/bodymetrics/skinfolds", GetSkinFoldsEvolution);
+        group.MapGet("/bodymetrics/body-fat", GetBodyFatEvolution);
 
         // Training: volume and sessions load/wellbeing (home) and progress per exercise (Progreso)
         group.MapGet("/training/volume", GetTrainingVolume);
@@ -86,6 +88,13 @@ public static class DashboardModule
     {
         var evolution = await mediator.QueryAsync<GetSkinFoldsEvolutionQuery, List<SkinFoldsPoint>>(
             new GetSkinFoldsEvolutionQuery(UserId(httpContext)), ct);
+        return TypedResults.Ok(evolution);
+    }
+
+    private static async Task<IResult> GetBodyFatEvolution(IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        var evolution = await mediator.QueryAsync<GetBodyFatEvolutionQuery, List<BodyFatPoint>>(
+            new GetBodyFatEvolutionQuery(UserId(httpContext)), ct);
         return TypedResults.Ok(evolution);
     }
 
