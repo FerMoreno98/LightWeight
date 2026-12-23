@@ -122,14 +122,12 @@ public sealed class AnthropicBodyFatVisionEstimator : IBodyFatVisionEstimator
             },
             output_config = new
             {
+                // Thinking is billed as output and shares max_tokens with the JSON: low effort keeps it short
+                effort = "low",
                 format = new
                 {
                     type = "json_schema",
-                    json_schema = new
-                    {
-                        name = "body_fat_estimation",
-                        schema = OutputSchema
-                    }
+                    schema = OutputSchema
                 }
             }
         };
@@ -267,6 +265,19 @@ public sealed class AnthropicBodyFatVisionEstimator : IBodyFatVisionEstimator
                     inputTokens = inVal;
                 if (usage.TryGetProperty("output_tokens", out JsonElement outTok) && outTok.TryGetInt32(out int outVal))
                     outputTokens = outVal;
+            }
+
+            // Only end_turn guarantees JSON that follows the schema (max_tokens truncates it, refusal has none)
+            string? stopReason = root.TryGetProperty("stop_reason", out JsonElement stopEl) ? stopEl.GetString() : null;
+            if (stopReason != "end_turn")
+            {
+                _logger.LogWarning(
+                    "Anthropic body fat estimation stopped with {StopReason} (model {Model}, tokens {InputTokens}/{OutputTokens})",
+                    stopReason,
+                    _options.Model,
+                    inputTokens,
+                    outputTokens);
+                throw new BodyFatAiProviderApplicationException("La IA no pudo completar la estimación. Inténtalo de nuevo más tarde.");
             }
 
             // Claude Sonnet 5.6 uses adaptive thinking, so content may contain thinking blocks before the final text block
