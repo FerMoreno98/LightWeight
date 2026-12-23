@@ -343,6 +343,15 @@
                   <span class="text-xs text-subtle">
                     {{ session.photos.length }} {{ session.photos.length === 1 ? 'foto' : 'fotos' }}
                   </span>
+                  @if (bodyFatStore.quota()?.isEnabled) {
+                    <button
+                      type="button"
+                      (click)="openBodyFatSheet(session)"
+                      class="btn btn-secondary btn-sm"
+                    >
+                      Estimar % grasa
+                    </button>
+                  }
                 </div>
               </header>
 
@@ -495,6 +504,13 @@
   [initialLeftId]="compareInitialPair()[0]"
   [initialRightId]="compareInitialPair()[1]"
   (closed)="closeCompareSheet()"
+/>
+
+<!-- Visual Body Fat AI Estimation Sheet -->
+<app-photo-bodyfat-sheet
+  [session]="estimatingCheckIn()"
+  [previousSession]="estimatingPreviousCheckIn()"
+  (closed)="closeBodyFatSheet()"
 />
 
 <!-- Destructive Reset ("Forgot password") modal -->

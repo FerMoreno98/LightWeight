@@ -1,7 +1,9 @@
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NearestWeightDto, PhotoCheckInDto, PhotoItemDto, PhotoPose } from '../../data/progress-photos-api.service';
+import { BodyFatStore } from '../../state/body-fat.store';
 import { ProgressPhotosStore } from '../../state/progress-photos.store';
+import { PhotoBodyFatSheet } from '../photo-bodyfat-sheet/photo-bodyfat-sheet';
 import { PhotoCheckInSheet } from '../photo-checkin-sheet/photo-checkin-sheet';
 import { PhotoCompareSheet } from '../photo-compare-sheet/photo-compare-sheet';
 import { PhotoViewerDialog } from '../photo-viewer-dialog/photo-viewer-dialog';
@@ -37,7 +39,7 @@ export interface FilteredPhotoCard {
 @Component({
     selector: 'app-photos-panel',
     standalone: true,
-    imports: [FormsModule, PhotoCheckInSheet, PhotoCompareSheet, PhotoViewerDialog],
+    imports: [FormsModule, PhotoBodyFatSheet, PhotoCheckInSheet, PhotoCompareSheet, PhotoViewerDialog],
     templateUrl: './photos-panel.html',
     styleUrl: './photos-panel.css',
     host: {
@@ -46,6 +48,7 @@ export interface FilteredPhotoCard {
 })
 export class PhotosPanel implements OnInit, OnDestroy {
     protected readonly store = inject(ProgressPhotosStore);
+    protected readonly bodyFatStore = inject(BodyFatStore);
     protected readonly minPasswordLength = MIN_PHOTO_PASSWORD_LENGTH;
     protected readonly resetPhrase = RESET_VAULT_CONFIRMATION_PHRASE;
     protected readonly poses = PHOTO_POSES;
@@ -85,6 +88,10 @@ export class PhotosPanel implements OnInit, OnDestroy {
     compareSelectedIds = signal<string[]>([]);
     compareSheetOpen = signal(false);
     compareInitialPair = signal<[string | null, string | null]>([null, null]);
+
+    // Visual body fat AI estimation sheet state
+    estimatingCheckIn = signal<PhotoCheckInDto | null>(null);
+    estimatingPreviousCheckIn = signal<PhotoCheckInDto | null>(null);
 
     thumbUrls = signal<Record<string, string>>({});
     failedThumbs = signal<Record<string, boolean>>({});
@@ -174,6 +181,7 @@ export class PhotosPanel implements OnInit, OnDestroy {
 
     ngOnInit(): void {
         void this.store.init();
+        void this.bodyFatStore.loadQuota();
     }
 
     ngOnDestroy(): void {
@@ -258,6 +266,20 @@ export class PhotosPanel implements OnInit, OnDestroy {
         this.compareSelecting.set(false);
         this.compareSelectedIds.set([]);
         this.compareInitialPair.set([null, null]);
+    }
+
+    openBodyFatSheet(session: PhotoCheckInDto): void {
+        // Sessions are ordered newest-first, so the immediately older check-in sits right after it
+        const sessions = this.store.sessions();
+        const idx = sessions.findIndex((s) => s.date === session.date);
+        const previous = idx >= 0 && idx + 1 < sessions.length ? sessions[idx + 1] : null;
+        this.estimatingCheckIn.set(session);
+        this.estimatingPreviousCheckIn.set(previous);
+    }
+
+    closeBodyFatSheet(): void {
+        this.estimatingCheckIn.set(null);
+        this.estimatingPreviousCheckIn.set(null);
     }
 
     async submitCreateVault(): Promise<void> {

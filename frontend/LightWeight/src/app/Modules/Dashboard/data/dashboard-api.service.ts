@@ -32,6 +32,17 @@ export interface EvolutionPoint {
     [field: string]: number | string | null;
 }
 
+/** Direct or AI-estimated body fat percentage (%) tagged with its source and optional reliability metadata */
+export interface BodyFatEvolutionPoint {
+    measuredAt: string;
+    percentage: number;
+    source: string;
+    minPercentage: number | null;
+    maxPercentage: number | null;
+    reliabilityScore: number | null;
+    notes: string | null;
+}
+
 // ---------------------------------------------------------------- Training
 
 /** Sets per muscle group of a training week (keys: muscle group names of training, e.g. "Chest") */
@@ -173,6 +184,11 @@ export class DashboardApiService {
     /** Every measurement of skinfolds, from the oldest, with the summatory when the six were measured */
     GetSkinFoldsEvolution(): Observable<EvolutionPoint[]> {
         return this.http.get<EvolutionPoint[]>(`${this.baseUrl}/bodymetrics/skinfolds`);
+    }
+
+    /** Every direct or AI-estimated body fat measurement, from the oldest */
+    GetBodyFatEvolution(): Observable<BodyFatEvolutionPoint[]> {
+        return this.http.get<BodyFatEvolutionPoint[]>(`${this.baseUrl}/bodymetrics/body-fat`);
     }
 
     GetTrainingVolume(): Observable<WeeklyVolume[]> {

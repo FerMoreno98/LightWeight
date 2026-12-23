@@ -13,6 +13,7 @@ import { CHART_PLUGINS } from '../chart-plugins';
 import { ChangeBars, ChangeItem } from '../change-bars/change-bars';
 import { SelectedField, SeriesSelection } from '../series-selection';
 import { MeasureField, PERIMETERS_CONFIG, SKINFOLDS_CONFIG } from '../../../BodyMetrics/UI/measurement-config';
+import { bodyFatSourceLabel } from '../../../BodyMetrics/data/body-fat-api.service';
 
 const HALF_WEEK_MS = 3.5 * 24 * 60 * 60 * 1000;
 const dayMonth = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
@@ -214,24 +215,85 @@ export class BodyMetricsCharts implements OnInit {
     ]);
     hasSummatory = computed(() => this.summatorySeries()[0].points.length > 0);
 
-    /** Estimated by the dashboard from the summatory and the sex of the profile: only where both exist */
-    fatSeries = computed<ChartSeries[]>(() => [
-        {
-            label: 'Grasa estimada',
-            color: SERIES_COLORS[0],
-            points: this.store.skinFolds()
-                .filter(p => p['fatPercentage'] != null)
-                .map(p => ({ x: Date.parse(p.measuredAt), y: p['fatPercentage'] as number })),
-        },
-    ]);
-    hasFat = computed(() => this.fatSeries()[0].points.length > 0);
+    /**
+     * Body fat % series separated by source so precise caliper/DEXA readings are never mixed blindly
+     * with photo AI estimates or bioimpedance
+     */
+    fatSeries = computed<ChartSeries[]>(() => {
+        const series: ChartSeries[] = [];
 
-    /** Last estimation, for the header of the card */
+        const skinFoldPoints = this.store.skinFolds()
+            .filter(p => p['fatPercentage'] != null)
+            .map(p => ({ x: Date.parse(p.measuredAt), y: p['fatPercentage'] as number, note: 'Pliegues (Yuhasz)' }));
+
+        if (skinFoldPoints.length > 0) {
+            series.push({
+                label: 'Pliegues (Yuhasz)',
+                color: SERIES_COLORS[0],
+                points: skinFoldPoints,
+            });
+        }
+
+        const directList = this.store.bodyFat();
+        const directBySource = new Map<string, typeof directList>();
+        for (const item of directList) {
+            const list = directBySource.get(item.source) ?? [];
+            list.push(item);
+            directBySource.set(item.source, list);
+        }
+
+        const sourceOrder = ['PhotoAi', 'Dexa', 'Bioimpedance', 'Manual'];
+        const sortedSources = [
+            ...sourceOrder.filter(s => directBySource.has(s)),
+            ...[...directBySource.keys()].filter(s => !sourceOrder.includes(s)),
+        ];
+
+        for (const source of sortedSources) {
+            const entries = directBySource.get(source)!;
+            const color = SERIES_COLORS[series.length % SERIES_COLORS.length];
+            series.push({
+                label: bodyFatSourceLabel(source),
+                color,
+                points: entries.map(e => {
+                    const noteParts: string[] = [bodyFatSourceLabel(e.source)];
+                    if (e.minPercentage !== null && e.maxPercentage !== null) {
+                        noteParts.push(`rango ${number.format(e.minPercentage)}–${number.format(e.maxPercentage)} %`);
+                    }
+                    if (e.reliabilityScore !== null) {
+                        noteParts.push(`fiabilidad ${e.reliabilityScore}%`);
+                    }
+                    return {
+                        x: Date.parse(e.measuredAt),
+                        y: e.percentage,
+                        note: noteParts.join(' · '),
+                    };
+                }),
+            });
+        }
+
+        return series;
+    });
+    hasFat = computed(() => this.fatSeries().length > 0);
+
+    /** Most recent direct/AI body fat entry (to show its reliability and note under the chart) */
+    latestDirectFat = computed(() => {
+        const entries = this.store.bodyFat();
+        return entries.length > 0 ? entries[entries.length - 1] : null;
+    });
+
+    readonly fatSourceLabel = bodyFatSourceLabel;
+
+    /** Last estimation across all sources, for the header of the card */
     lastFat = computed(() => {
-        const points = this.fatSeries()[0].points;
-        if (points.length === 0) return null;
-        const last = points[points.length - 1];
-        return `${number.format(last.y as number)} % el ${dayMonth.format(new Date(last.x))}`;
+        let best: { x: number; y: number; source: string } | null = null;
+        for (const s of this.fatSeries()) {
+            const last = s.points[s.points.length - 1];
+            if (last && last.y !== null && (!best || last.x > best.x)) {
+                best = { x: last.x, y: last.y, source: s.label };
+            }
+        }
+        if (!best) return null;
+        return `${number.format(best.y)} % (${best.source}) el ${dayMonth.format(new Date(best.x))}`;
     });
 
     skinFoldFields = computed(() => this.fieldsWithData(SKINFOLDS_CONFIG.fields, this.store.skinFolds()));

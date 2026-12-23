@@ -1,6 +1,12 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { DashboardApiService, EvolutionPoint, NutritionEvolution, WeightEvolution } from '../data/dashboard-api.service';
+import {
+    BodyFatEvolutionPoint,
+    DashboardApiService,
+    EvolutionPoint,
+    NutritionEvolution,
+    WeightEvolution,
+} from '../data/dashboard-api.service';
 
 const NO_NUTRITION: NutritionEvolution = { averageCalories: null, recentCalories: null, weeks: [] };
 
@@ -11,6 +17,7 @@ export class BodyMetricsChartsStore {
     private _weight = signal<WeightEvolution>({ points: [], weeklyAverages: [] });
     private _perimeters = signal<EvolutionPoint[]>([]);
     private _skinFolds = signal<EvolutionPoint[]>([]);
+    private _bodyFat = signal<BodyFatEvolutionPoint[]>([]);
     private _nutrition = signal<NutritionEvolution>(NO_NUTRITION);
     private _loading = signal(false);
     private _loaded = signal(false);
@@ -20,6 +27,7 @@ export class BodyMetricsChartsStore {
     weight = this._weight.asReadonly();
     perimeters = this._perimeters.asReadonly();
     skinFolds = this._skinFolds.asReadonly();
+    bodyFat = this._bodyFat.asReadonly();
     /** Weeks of the FatSecret diary, drawn under the weight */
     nutrition = this._nutrition.asReadonly();
     loading = this._loading.asReadonly();
@@ -33,16 +41,18 @@ export class BodyMetricsChartsStore {
         this._error.set(null);
         this._loading.set(true);
         try {
-            const [weight, perimeters, skinFolds, nutrition] = await Promise.all([
+            const [weight, perimeters, skinFolds, bodyFat, nutrition] = await Promise.all([
                 firstValueFrom(this.api.GetWeightEvolution()),
                 firstValueFrom(this.api.GetPerimetersEvolution()),
                 firstValueFrom(this.api.GetSkinFoldsEvolution()),
+                firstValueFrom(this.api.GetBodyFatEvolution()).catch(() => [] as BodyFatEvolutionPoint[]),
                 // Not critical: without it the weight is drawn alone
                 firstValueFrom(this.api.GetNutritionEvolution()).catch(() => NO_NUTRITION),
             ]);
             this._weight.set(weight);
             this._perimeters.set(perimeters);
             this._skinFolds.set(skinFolds);
+            this._bodyFat.set(bodyFat);
             this._nutrition.set(nutrition);
             this._loaded.set(true);
             return true;

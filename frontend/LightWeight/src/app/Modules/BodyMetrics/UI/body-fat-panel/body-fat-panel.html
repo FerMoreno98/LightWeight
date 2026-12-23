@@ -1,0 +1,217 @@
+<section class="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] fade-slide-in">
+  <!-- Register / Edit form -->
+  <form (ngSubmit)="submit()" class="card h-fit p-5 shadow-lg shadow-black/20">
+    <div class="flex items-center justify-between gap-2">
+      <div>
+        <p class="eyebrow">{{ isEditing() ? 'Editando registro' : 'Nuevo registro' }}</p>
+        <h2 class="mt-0.5 text-lg font-semibold text-fg">
+          {{ isEditing() ? 'Corregir % graso' : 'Registrar % graso' }}
+        </h2>
+      </div>
+      @if (isEditing()) {
+        <button type="button" (click)="cancelEdit()" class="btn btn-ghost btn-sm">Cancelar</button>
+      }
+    </div>
+
+    <p class="mt-1.5 text-xs text-muted">
+      Guarda tu porcentaje graso desde báscula, DEXA, manual o estimación visual desde la pestaña Fotos.
+    </p>
+
+    <div class="mt-4 space-y-3.5">
+      <label class="block">
+        <span class="text-xs font-medium text-soft">Fecha</span>
+        <input
+          type="date"
+          name="measuredDate"
+          [ngModel]="measuredDate()"
+          (ngModelChange)="measuredDate.set($event)"
+          class="input mt-1"
+          required
+        />
+      </label>
+
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block">
+          <span class="text-xs font-medium text-soft">Grasa (%)</span>
+          <input
+            type="number"
+            name="percentage"
+            step="0.1"
+            min="3"
+            max="60"
+            placeholder="15.2"
+            [ngModel]="percentage()"
+            (ngModelChange)="percentage.set($event === '' || $event === null ? null : +$event)"
+            class="input mt-1"
+            required
+          />
+        </label>
+
+        <label class="block">
+          <span class="text-xs font-medium text-soft">Fuente</span>
+          <select
+            name="source"
+            [ngModel]="source()"
+            (ngModelChange)="source.set($event)"
+            class="input mt-1"
+          >
+            @for (item of sources; track item.value) {
+              <option [value]="item.value">{{ item.label }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5">
+        <label class="block">
+          <span class="text-xs font-medium text-soft">Mín % <span class="text-subtle">(opc.)</span></span>
+          <input
+            type="number"
+            name="minPercentage"
+            step="0.1"
+            min="3"
+            max="60"
+            placeholder="13.5"
+            [ngModel]="minPercentage()"
+            (ngModelChange)="minPercentage.set($event === '' || $event === null ? null : +$event)"
+            class="input mt-1"
+          />
+        </label>
+        <label class="block">
+          <span class="text-xs font-medium text-soft">Máx % <span class="text-subtle">(opc.)</span></span>
+          <input
+            type="number"
+            name="maxPercentage"
+            step="0.1"
+            min="3"
+            max="60"
+            placeholder="17.0"
+            [ngModel]="maxPercentage()"
+            (ngModelChange)="maxPercentage.set($event === '' || $event === null ? null : +$event)"
+            class="input mt-1"
+          />
+        </label>
+        <label class="block">
+          <span class="text-xs font-medium text-soft">Fiab. % <span class="text-subtle">(opc.)</span></span>
+          <input
+            type="number"
+            name="reliabilityScore"
+            step="1"
+            min="0"
+            max="100"
+            placeholder="80"
+            [ngModel]="reliabilityScore()"
+            (ngModelChange)="reliabilityScore.set($event === '' || $event === null ? null : +$event)"
+            class="input mt-1"
+          />
+        </label>
+      </div>
+
+      <label class="block">
+        <span class="text-xs font-medium text-soft">Notas / explicación <span class="text-subtle">(opcional)</span></span>
+        <textarea
+          name="notes"
+          rows="3"
+          maxlength="800"
+          placeholder="Ej. Misma luz y en ayunas, o notas de comparación..."
+          [ngModel]="notes()"
+          (ngModelChange)="notes.set($event)"
+          class="input mt-1 resize-y"
+        ></textarea>
+      </label>
+    </div>
+
+    @if (formError() || store.error()) {
+      <p class="alert-error mt-4">{{ formError() ?? store.error() }}</p>
+    }
+
+    <button type="submit" [disabled]="store.saving()" class="btn btn-primary mt-5 w-full">
+      {{ store.saving() ? 'Guardando...' : (isEditing() ? 'Guardar cambios' : 'Registrar') }}
+    </button>
+  </form>
+
+  <!-- Recent entries -->
+  <div class="space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-lg font-semibold text-fg">Últimos registros</h2>
+      <span class="text-xs text-subtle">Últimos 10 · Histórico completo en Evolución</span>
+    </div>
+
+    @if (store.loading() && !store.loaded()) {
+      <div class="space-y-3">
+        @for (i of [1, 2, 3]; track i) {
+          <div class="skeleton h-24"></div>
+        }
+      </div>
+    } @else if (store.history().length === 0) {
+      <div class="empty-state">
+        <p class="text-sm font-medium text-soft">Todavía no hay registros de porcentaje graso</p>
+        <p class="max-w-sm text-xs text-subtle">
+          Registra uno manualmente aquí o estima tu porcentaje graso a partir de tus check-ins en la pestaña Fotos.
+        </p>
+      </div>
+    } @else {
+      <div class="space-y-3">
+        @for (entry of store.history(); track entry.id) {
+          <article class="card p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-display text-2xl font-bold text-fg">{{ formatPercent(entry.percentage) }}</span>
+                  <span class="badge badge-neutral">{{ sourceLabel(entry.source) }}</span>
+                  @if (entry.minPercentage !== null && entry.maxPercentage !== null) {
+                    <span class="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-xs text-muted">
+                      Rango {{ formatPercent(entry.minPercentage) }} – {{ formatPercent(entry.maxPercentage) }}
+                    </span>
+                  }
+                  @if (entry.reliabilityScore !== null) {
+                    <span
+                      class="rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                      [class]="reliabilityBadgeClass(entry.reliabilityScore)"
+                    >
+                      Fiabilidad {{ entry.reliabilityScore }}% ({{ reliabilityLabel(entry.reliabilityScore) }})
+                    </span>
+                  }
+                </div>
+                <p class="text-xs capitalize text-muted">{{ formatDate(entry.measuredAt) }}</p>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                @if (confirmDeleteId() === entry.id) {
+                  <button
+                    type="button"
+                    (click)="confirmDelete(entry.id)"
+                    [disabled]="store.saving()"
+                    class="btn btn-danger-solid btn-sm"
+                  >
+                    Confirmar
+                  </button>
+                  <button
+                    type="button"
+                    (click)="confirmDeleteId.set(null)"
+                    class="btn btn-ghost btn-sm"
+                  >
+                    Cancelar
+                  </button>
+                } @else {
+                  <button type="button" (click)="startEdit(entry)" class="btn btn-secondary btn-sm">
+                    Editar
+                  </button>
+                  <button type="button" (click)="confirmDeleteId.set(entry.id)" class="btn btn-ghost btn-sm text-danger">
+                    Borrar
+                  </button>
+                }
+              </div>
+            </div>
+
+            @if (entry.notes) {
+              <p class="mt-3 rounded-lg border border-line/70 bg-canvas/60 px-3 py-2 text-xs leading-relaxed text-soft">
+                {{ entry.notes }}
+              </p>
+            }
+          </article>
+        }
+      </div>
+    }
+  </div>
+</section>

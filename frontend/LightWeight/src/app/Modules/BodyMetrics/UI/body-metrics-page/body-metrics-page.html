@@ -19,6 +19,16 @@
       <button
         type="button"
         role="tab"
+        (click)="select('body-fat')"
+        [attr.aria-selected]="selected() === 'body-fat'"
+        class="flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition sm:px-3"
+        [class]="selected() === 'body-fat' ? 'bg-accent text-accent-ink' : 'text-soft hover:bg-surface hover:text-fg'"
+      >
+        % Grasa
+      </button>
+      <button
+        type="button"
+        role="tab"
         (click)="select('photos')"
         [attr.aria-selected]="selected() === 'photos'"
         class="flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition sm:px-3"
@@ -43,6 +53,9 @@
       @if (selected() === config.kind) {
         <app-measures-panel [config]="config" />
       }
+    }
+    @if (selected() === 'body-fat') {
+      <app-body-fat-panel />
     }
     @if (selected() === 'photos') {
       <app-photos-panel />

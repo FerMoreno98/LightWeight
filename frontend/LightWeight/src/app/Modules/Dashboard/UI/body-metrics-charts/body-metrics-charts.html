@@ -151,20 +151,35 @@
         <header class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 class="text-lg font-semibold text-fg">Porcentaje graso</h2>
-            <p class="mt-1 text-xs text-subtle">Estimado con los seis pliegues y tu sexo (fórmula de Yuhasz).</p>
+            <p class="mt-1 text-xs text-subtle">Diferenciado por fuente (pliegues Yuhasz, IA desde fotos, DEXA, bioimpedancia o manual).</p>
           </div>
           @if (lastFat(); as last) {
             <p class="text-sm text-muted">Último: <span class="font-medium text-fg">{{ last }}</span></p>
           }
         </header>
         @if (hasFat()) {
-          <app-line-chart [series]="fatSeries()" unit="%" ariaLabel="Evolución del porcentaje graso estimado" />
+          <app-line-chart [series]="fatSeries()" unit="%" ariaLabel="Evolución del porcentaje graso por fuente" />
+          @if (latestDirectFat(); as direct) {
+            @if (direct.reliabilityScore !== null || direct.notes) {
+              <div class="mt-3 rounded-lg border border-line/70 bg-canvas/50 px-3 py-2 text-xs text-muted">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-soft">Última medición ({{ fatSourceLabel(direct.source) }})</span>
+                  @if (direct.reliabilityScore !== null) {
+                    <span class="badge badge-neutral">Fiabilidad {{ direct.reliabilityScore }}%</span>
+                  }
+                </div>
+                @if (direct.notes) {
+                  <p class="mt-1 text-soft">{{ direct.notes }}</p>
+                }
+              </div>
+            }
+          }
         } @else if (hasSummatory()) {
           <div class="rounded-xl border border-dashed border-line bg-canvas/40 px-6 py-12 text-center text-sm text-muted">
-            Para calcularlo falta tu sexo. Revísalo en <a routerLink="/profile" class="font-semibold text-accent hover:underline">tu perfil</a>.
+            Para calcularlo con pliegues falta tu sexo. Revísalo en <a routerLink="/profile" class="font-semibold text-accent hover:underline">tu perfil</a>.
           </div>
         } @else {
-          <ng-container *ngTemplateOutlet="empty; context: { $implicit: 'El porcentaje graso aparece cuando registras los seis pliegues en una misma medición.' }" />
+          <ng-container *ngTemplateOutlet="empty; context: { $implicit: 'Registra tu porcentaje graso en % Grasa, estima desde Fotos o registra los seis pliegues.' }" />
         }
       </article>
 

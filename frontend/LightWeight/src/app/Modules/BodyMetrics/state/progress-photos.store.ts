@@ -433,6 +433,12 @@ export class ProgressPhotosStore {
         return this.urlCache.get(cacheKey(photoId, variant)) ?? null;
     }
 
+    /** Downloads and decrypts a photo blob in memory (for transient client-side operations like AI estimation) */
+    async getDecryptedPhotoBlob(photoId: string, variant: PhotoFileVariant): Promise<Blob> {
+        const encrypted = await firstValueFrom(this.api.getPhotoFile(photoId, variant));
+        return this.crypto.decryptBlob(encrypted);
+    }
+
     /**
      * Downloads, decrypts and creates an object URL for a photo variant.
      * Concurrent requests for the same (photoId, variant) share one HTTP request and one decrypt.

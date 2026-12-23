@@ -1,0 +1,367 @@
+@if (session(); as current) {
+  <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    <div class="backdrop-fade absolute inset-0 bg-black/65 backdrop-blur-sm" (click)="close()"></div>
+
+    <div
+      class="dialog-pop relative max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 shadow-2xl shadow-black/50 sm:max-w-xl sm:rounded-2xl sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ai-bodyfat-title"
+    >
+      <header class="flex items-start justify-between gap-3">
+        <div>
+          <p class="eyebrow">Estimación visual con IA</p>
+          <h2 id="ai-bodyfat-title" class="mt-0.5 text-lg font-semibold capitalize text-fg">
+            Check-in del {{ formatCheckInDate(current.date) }}
+          </h2>
+        </div>
+        <button
+          type="button"
+          (click)="close()"
+          [disabled]="bodyFatStore.estimating() || bodyFatStore.saving()"
+          class="btn btn-ghost btn-sm"
+          aria-label="Cerrar"
+        >
+          Cerrar
+        </button>
+      </header>
+
+      <!-- Quota pill -->
+      @if (bodyFatStore.quota(); as quota) {
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          @if (!quota.isEnabled) {
+            <span class="rounded-full border border-warning/35 bg-warning/10 px-2.5 py-1 text-warning">
+              IA no activada en el servidor
+            </span>
+          } @else if (!quota.globalQuotaAvailable) {
+            <span class="rounded-full border border-danger/35 bg-danger/10 px-2.5 py-1 text-danger">
+              Límite global mensual alcanzado
+            </span>
+          } @else {
+            <span class="badge badge-accent">
+              Te quedan {{ quota.remainingThisMonth }} de {{ quota.monthlyLimit }} estimaciones este mes
+            </span>
+          }
+        </div>
+      }
+
+      @if (savedNotice()) {
+        <div class="mt-5 space-y-4 rounded-xl border border-accent/35 bg-accent/10 p-4 text-sm text-fg">
+          <p class="font-semibold">Estimación guardada en % Grasa</p>
+          <p class="text-xs text-soft">
+            Ya puedes verla en la pestaña <strong>% Grasa</strong>, en <strong>Evolución</strong> y en tu cliente MCP.
+          </p>
+          <div class="flex justify-end">
+            <button type="button" (click)="close()" class="btn btn-primary btn-sm">Listo</button>
+          </div>
+        </div>
+      } @else if (result(); as est) {
+        <!-- Result phase -->
+        @if (!est.estimable) {
+          <div class="mt-5 space-y-3 rounded-xl border border-warning/35 bg-warning/10 p-4">
+            <p class="text-sm font-semibold text-warning">No se pudo estimar con estas fotos</p>
+            <p class="text-sm text-fg">{{ est.rejectionReason }}</p>
+            @if (est.qualityIssues.length > 0) {
+              <ul class="list-disc space-y-1 pl-5 text-xs text-soft">
+                @for (issue of est.qualityIssues; track issue) {
+                  <li>{{ issue }}</li>
+                }
+              </ul>
+            }
+            <p class="text-xs text-muted">
+              No se ha descontado ninguna estimación de tu cuota mensual.
+            </p>
+            <div class="flex justify-end pt-1">
+              <button type="button" (click)="close()" class="btn btn-secondary btn-sm">Entendido</button>
+            </div>
+          </div>
+        } @else {
+          <div class="mt-5 space-y-4">
+            <!-- Headline percentage + range + reliability -->
+            <div class="rounded-xl border border-line bg-canvas/70 p-4">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <p class="text-xs text-muted">Grasa corporal estimada</p>
+                  <p class="font-display text-4xl font-bold text-fg">
+                    {{ formatPercent(est.estimatedPercentage) }}
+                  </p>
+                </div>
+                @if (est.minPercentage !== null && est.maxPercentage !== null) {
+                  <span class="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-soft">
+                    Rango {{ formatPercent(est.minPercentage) }} – {{ formatPercent(est.maxPercentage) }}
+                  </span>
+                }
+              </div>
+
+              @if (est.reliabilityScore !== null) {
+                <div class="mt-4 space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-muted">Fiabilidad de esta estimación</span>
+                    <span
+                      class="rounded-full border px-2 py-0.5 font-semibold"
+                      [class]="reliabilityBadgeClass(est.reliabilityScore)"
+                    >
+                      {{ est.reliabilityScore }}% · {{ reliabilityLabel(est.reliabilityScore) }}
+                    </span>
+                  </div>
+                  <div class="h-2 w-full overflow-hidden rounded-full bg-raised">
+                    <div
+                      class="h-full rounded-full transition-all"
+                      [class]="reliabilityBarClass(est.reliabilityScore)"
+                      [style.width.%]="est.reliabilityScore"
+                    ></div>
+                  </div>
+                </div>
+              }
+            </div>
+
+            @if (est.explanation) {
+              <div class="rounded-xl border border-line bg-canvas/50 p-3.5 text-xs leading-relaxed text-soft">
+                <p class="mb-1 font-semibold text-fg">Análisis visual</p>
+                <p>{{ est.explanation }}</p>
+              </div>
+            }
+
+            @if (est.comparisonNotes) {
+              <div class="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs leading-relaxed text-soft">
+                <p class="mb-1 font-semibold text-warning">Comparación y entorno</p>
+                <p>{{ est.comparisonNotes }}</p>
+              </div>
+            }
+
+            @if (est.qualityIssues.length > 0) {
+              <div class="flex flex-wrap gap-1.5">
+                @for (issue of est.qualityIssues; track issue) {
+                  <span class="rounded-full border border-line bg-raised px-2.5 py-0.5 text-[11px] text-muted">
+                    {{ issue }}
+                  </span>
+                }
+              </div>
+            }
+
+            <!-- Editable confirmation before saving -->
+            <div class="space-y-3 border-t border-line pt-4">
+              <p class="text-xs font-medium text-muted">Revisa o ajusta antes de guardar en tu historial:</p>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr]">
+                <label class="block">
+                  <span class="text-xs font-medium text-soft">Grasa (%)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="3"
+                    max="60"
+                    [ngModel]="editablePercentage()"
+                    (ngModelChange)="editablePercentage.set($event === '' || $event === null ? null : +$event)"
+                    class="input mt-1"
+                  />
+                </label>
+                <label class="block">
+                  <span class="text-xs font-medium text-soft">Notas a guardar</span>
+                  <textarea
+                    rows="2"
+                    maxlength="800"
+                    [ngModel]="editableNotes()"
+                    (ngModelChange)="editableNotes.set($event)"
+                    class="input mt-1 resize-y text-xs"
+                  ></textarea>
+                </label>
+              </div>
+
+              @if (bodyFatStore.error()) {
+                <p class="alert-error">{{ bodyFatStore.error() }}</p>
+              }
+
+              <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  (click)="close()"
+                  [disabled]="bodyFatStore.saving()"
+                  class="btn btn-secondary"
+                >
+                  Descartar
+                </button>
+                <button
+                  type="button"
+                  (click)="saveEstimate()"
+                  [disabled]="bodyFatStore.saving() || editablePercentage() === null"
+                  class="btn btn-primary"
+                >
+                  {{ bodyFatStore.saving() ? 'Guardando...' : 'Guardar en % Grasa' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      } @else {
+        <!-- Preparation & local quality check phase -->
+        <div class="mt-4 space-y-4">
+          @if (preparing()) {
+            <div class="space-y-2.5 py-6 text-center">
+              <div class="mx-auto size-7 animate-spin rounded-full border-2 border-accent border-t-transparent"></div>
+              <p class="text-sm text-soft">Comprobando nitidez e iluminación en tu navegador...</p>
+              <p class="text-xs text-subtle">Este chequeo es local y no consume tu cuota.</p>
+            </div>
+          } @else if (prepareError()) {
+            <p class="alert-error">{{ prepareError() }}</p>
+          } @else {
+            @if (!profileStore.profile()) {
+              <div class="rounded-lg border border-warning/35 bg-warning/10 p-3 text-xs text-soft">
+                Falta tu sexo de referencia en el perfil. Complétalo en
+                <a routerLink="/profile" (click)="close()" class="font-semibold text-accent underline">tu perfil</a>
+                para poder estimar el porcentaje graso.
+              </div>
+            }
+
+            <!-- Local quality checks per pose -->
+            <div class="space-y-2">
+              <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+                Chequeo local de calidad ({{ checkedPhotos().length }}/3 poses)
+              </p>
+
+              @for (item of checkedPhotos(); track item.photo.id) {
+                <div class="rounded-lg border border-line bg-canvas/60 px-3 py-2.5 text-xs">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-fg">Pose {{ poseLabel(item.pose) }}</span>
+                    @if (item.prepared.blockers.length > 0) {
+                      <span class="font-semibold text-danger">No apta</span>
+                    } @else if (item.prepared.warnings.length > 0) {
+                      <span class="font-semibold text-warning">Con avisos</span>
+                    } @else {
+                      <span class="font-semibold text-accent">Calidad correcta</span>
+                    }
+                  </div>
+                  @for (b of item.prepared.blockers; track b) {
+                    <p class="mt-1 text-danger">• {{ b }}</p>
+                  }
+                  @for (w of item.prepared.warnings; track w) {
+                    <p class="mt-1 text-warning">• {{ w }}</p>
+                  }
+                </div>
+              }
+
+              @if (missingPoses().length > 0) {
+                <p class="text-xs text-muted">
+                  Faltan poses ({{ missingPoses().map((p) => p.label.toLowerCase()).join(', ') }}): puedes estimar igualmente, pero la fiabilidad será menor que con las 3.
+                </p>
+              }
+            </div>
+
+            <!-- Optional previous check-in anchor -->
+            @if (previousSession(); as prev) {
+              <label class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-canvas/50 p-3 text-xs">
+                <input
+                  type="checkbox"
+                  [checked]="includePrevious()"
+                  (change)="includePrevious.set(!includePrevious())"
+                  class="mt-0.5 size-4 rounded border-line-strong bg-canvas accent-accent"
+                />
+                <span class="text-soft">
+                  <strong class="text-fg">Comparar con el check-in anterior ({{ formatCheckInDate(prev.date) }})</strong>
+                  <span class="mt-0.5 block text-muted">
+                    Recomendado: mejora la precisión del cambio y permite detectar diferencias de espejo o luz.
+                    @if (previousBodyFatAnchor(); as prevPct) {
+                      Referencia previa: {{ formatPercent(prevPct) }}.
+                    }
+                  </span>
+                </span>
+              </label>
+            }
+
+            <!-- Privacy disclaimer -->
+            <div class="rounded-lg border border-line bg-raised/50 p-3 text-xs leading-relaxed text-muted">
+              <strong class="text-soft">Privacidad:</strong> tus fotos siguen cifradas de extremo a extremo en LightWeight.
+              Al pulsar <em>Estimar con IA</em>, se enviará temporalmente una copia reducida (768 px) a Anthropic (Claude Sonnet 5.6)
+              solo para este cálculo; el servidor nunca las guarda en claro.
+            </div>
+
+            @if (bodyFatStore.estimationError()) {
+              <p class="alert-error">{{ bodyFatStore.estimationError() }}</p>
+            }
+
+            <div class="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                (click)="close()"
+                [disabled]="bodyFatStore.estimating()"
+                class="btn btn-secondary"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                (click)="openConsentModal()"
+                [disabled]="!canRequestEstimate()"
+                class="btn btn-primary"
+              >
+                @if (bodyFatStore.estimating()) {
+                  <svg class="size-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"></path>
+                  </svg>
+                  Analizando con Claude Sonnet...
+                } @else {
+                  Estimar % grasa con IA
+                }
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+}
+
+<!-- Explicit privacy confirmation modal before sending decrypted photos to Anthropic -->
+@if (consentModalOpen()) {
+  <div class="fixed inset-0 z-[60] flex items-center justify-center px-4">
+    <div class="backdrop-fade absolute inset-0 bg-black/75 backdrop-blur-sm" (click)="closeConsentModal()"></div>
+
+    <div
+      class="dialog-pop relative w-full max-w-md rounded-xl border border-warning/45 bg-surface p-6 shadow-2xl shadow-black/50"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="anthropic-consent-title"
+    >
+      <div class="flex items-start gap-3">
+        <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
+          <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h3 id="anthropic-consent-title" class="text-base font-semibold text-fg">
+            Vas a compartir {{ photosToShareCount() }} {{ photosToShareCount() === 1 ? 'imagen' : 'imágenes' }} con Anthropic
+          </h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-muted">
+            Para calcular tu porcentaje graso aproximado, tu navegador enviará una copia descifrada y reducida (768 px) de
+            {{ photosToShareCount() === 1 ? 'esta foto' : 'estas fotos' }} a través de LightWeight hacia la API de
+            <strong class="text-fg">Anthropic (Claude Sonnet 5.6)</strong>.
+          </p>
+        </div>
+      </div>
+
+      <ul class="mt-4 space-y-1.5 rounded-lg border border-line bg-canvas/70 p-3 text-xs text-soft">
+        <li>• Tus fotos originales siguen cifradas de extremo a extremo en LightWeight.</li>
+        <li>• El servidor de LightWeight nunca guarda ni registra estas imágenes en claro.</li>
+        <li>• Solo se consumirá 1 estimación de tu cuota mensual si la IA puede evaluarlas.</li>
+      </ul>
+
+      <div class="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          (click)="closeConsentModal()"
+          class="btn btn-secondary"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="confirmAndRunEstimation()"
+          class="btn btn-primary"
+        >
+          Sí, compartir con Anthropic
+        </button>
+      </div>
+    </div>
+  </div>
+}
