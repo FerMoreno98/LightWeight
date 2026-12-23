@@ -50,27 +50,23 @@ public sealed class AnthropicBodyFatVisionEstimator : IBodyFatVisionEstimator
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    private static readonly object OutputSchema = new
-    {
-        type = "object",
-        properties = new
+    // Literal JSON on purpose: JsonOptions uses snake_case, which would turn "additionalProperties" into
+    // "additional_properties" and Anthropic rejects the request with a 400. A JsonElement is written as is
+    private static readonly JsonElement OutputSchema = JsonDocument.Parse("""
         {
-            estimable = new { type = "boolean" },
-            estimated_percentage = new { type = new[] { "number", "null" } },
-            min_percentage = new { type = new[] { "number", "null" } },
-            max_percentage = new { type = new[] { "number", "null" } },
-            reliability_score = new { type = new[] { "integer", "null" } },
-            explanation = new { type = new[] { "string", "null" } },
-            comparison_notes = new { type = new[] { "string", "null" } },
-            quality_issues = new
-            {
-                type = "array",
-                items = new { type = "string" }
-            },
-            rejection_reason = new { type = new[] { "string", "null" } }
-        },
-        required = new[]
-        {
+          "type": "object",
+          "properties": {
+            "estimable": { "type": "boolean" },
+            "estimated_percentage": { "type": ["number", "null"] },
+            "min_percentage": { "type": ["number", "null"] },
+            "max_percentage": { "type": ["number", "null"] },
+            "reliability_score": { "type": ["integer", "null"] },
+            "explanation": { "type": ["string", "null"] },
+            "comparison_notes": { "type": ["string", "null"] },
+            "quality_issues": { "type": "array", "items": { "type": "string" } },
+            "rejection_reason": { "type": ["string", "null"] }
+          },
+          "required": [
             "estimable",
             "estimated_percentage",
             "min_percentage",
@@ -80,9 +76,10 @@ public sealed class AnthropicBodyFatVisionEstimator : IBodyFatVisionEstimator
             "comparison_notes",
             "quality_issues",
             "rejection_reason"
-        },
-        additionalProperties = false
-    };
+          ],
+          "additionalProperties": false
+        }
+        """).RootElement.Clone();
 
     private readonly HttpClient _httpClient;
     private readonly BodyFatAiOptions _options;
@@ -161,10 +158,13 @@ public sealed class AnthropicBodyFatVisionEstimator : IBodyFatVisionEstimator
             string responseBody = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
+                // Anthropic's error body is {"type":"error","error":{"type","message"}}: it never echoes the images
                 _logger.LogWarning(
-                    "Anthropic body fat estimation returned HTTP {StatusCode} (model {Model})",
+                    "Anthropic body fat estimation returned HTTP {StatusCode} (model {Model}): {ErrorType} {ErrorMessage}",
                     (int)response.StatusCode,
-                    _options.Model);
+                    _options.Model,
+                    ReadErrorField(responseBody, "type"),
+                    ReadErrorField(responseBody, "message"));
 
                 if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     throw new BodyFatAiProviderApplicationException("El proveedor de IA está saturado o alcanzó su límite temporal. Inténtalo más tarde.");
@@ -173,6 +173,22 @@ public sealed class AnthropicBodyFatVisionEstimator : IBodyFatVisionEstimator
             }
 
             return ParseAnthropicResponse(responseBody);
+        }
+    }
+
+    private static string? ReadErrorField(string responseBody, string field)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(responseBody);
+            return doc.RootElement.TryGetProperty("error", out JsonElement error)
+                && error.TryGetProperty(field, out JsonElement value)
+                ? value.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
