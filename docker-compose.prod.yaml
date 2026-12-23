@@ -58,6 +58,11 @@ services:
       - FatSecret__ConsumerSecret=${FATSECRET_CONSUMER_SECRET:-}
       - FatSecret__TokenEncryptionKey=${FATSECRET_TOKEN_ENCRYPTION_KEY:-}
       - FatSecret__CallbackUrl=https://${DOMAIN}/integrations/fatsecret/callback
+      # Optional: without API key visual body fat AI estimation stays disabled (see .env.example)
+      - BodyFatAi__ApiKey=${BODYFAT_AI_API_KEY:-}
+      - BodyFatAi__Model=${BODYFAT_AI_MODEL:-claude-sonnet-5-6}
+      - BodyFatAi__MonthlyUserQuota=${BODYFAT_AI_MONTHLY_USER_QUOTA:-2}
+      - BodyFatAi__MonthlyGlobalQuota=${BODYFAT_AI_MONTHLY_GLOBAL_QUOTA:-200}
       - PhotoStorage__RootPath=/data/photos
     depends_on:
       db:

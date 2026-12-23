@@ -1,5 +1,6 @@
 using LightWeight.BodyMetrics.Application.Events;
 using LightWeight.BodyMetrics.Domain.Aggregates;
+using LightWeight.BodyMetrics.Domain.Enum;
 using LightWeight.BodyMetrics.Domain.Events;
 using LightWeight.BodyMetrics.Domain.ValueObjects;
 using LightWeight.shared.Contracts;
@@ -203,6 +204,90 @@ public class BodyMetricsEventsTests
         await _publisher.Received(1).PublishAsync
         (
             Arg.Is<SkinFoldsDeletedIntegrationEvent>(e => e.MeasurementId == skinFolds.Id && e.EventName == EventNames.BodyMetrics.SkinFoldsDeleted),
+            Arg.Any<CancellationToken>()
+        );
+    }
+
+    // ---------------------------------------------------------------- BodyFat
+
+    [Fact]
+    public async Task BodyFatRegistered_PublishesBodyFatRecordedWithAllMetadata()
+    {
+        // Arrange
+        BodyFatMeasurement measurement = BodyFatMeasurement.Create(
+            Guid.CreateVersion7(), 15.2m, BodyFatSource.PhotoAi, Now.AddHours(-1), Now, 13.5m, 17.0m, 76, "Espejo distinto al anterior");
+        var @event = (BodyFatRegisteredDomainEvent)measurement.DomainEvents.Single();
+
+        // Act
+        await new BodyFatDomainEventsHandler(_publisher).HandleAsync(@event, default);
+
+        // Assert
+        await _publisher.Received(1).PublishAsync
+        (
+            Arg.Is<BodyFatRecordedIntegrationEvent>(e =>
+                e.MeasurementId == measurement.Id &&
+                e.UserId == measurement.UserId &&
+                e.Percentage == 15.2m &&
+                e.Source == "PhotoAi" &&
+                e.MinPercentage == 13.5m &&
+                e.MaxPercentage == 17.0m &&
+                e.ReliabilityScore == 76 &&
+                e.Notes == "Espejo distinto al anterior" &&
+                e.MeasuredAt == Now.AddHours(-1) &&
+                e.OccurredAtUtc == @event.OccurredAtUtc &&
+                e.EventName == EventNames.BodyMetrics.BodyFatRecorded),
+            Arg.Any<CancellationToken>()
+        );
+    }
+
+    [Fact]
+    public async Task BodyFatCorrected_PublishesBodyFatRecordedWithTheNewValues()
+    {
+        // Arrange
+        BodyFatMeasurement measurement = BodyFatMeasurement.Create(Guid.CreateVersion7(), 16m, BodyFatSource.PhotoAi, Now, Now, 14m, 18m, 70, "old");
+        measurement.ClearDomainEvents();
+        measurement.Correct(15m, BodyFatSource.Dexa, Now.AddDays(-1), Now, null, null, 95, "DEXA");
+        var @event = (BodyFatCorrectedDomainEvent)measurement.DomainEvents.Single();
+
+        // Act
+        await new BodyFatDomainEventsHandler(_publisher).HandleAsync(@event, default);
+
+        // Assert
+        await _publisher.Received(1).PublishAsync
+        (
+            Arg.Is<BodyFatRecordedIntegrationEvent>(e =>
+                e.MeasurementId == measurement.Id &&
+                e.Percentage == 15m &&
+                e.Source == "Dexa" &&
+                e.MinPercentage == null &&
+                e.MaxPercentage == null &&
+                e.ReliabilityScore == 95 &&
+                e.Notes == "DEXA" &&
+                e.MeasuredAt == Now.AddDays(-1)),
+            Arg.Any<CancellationToken>()
+        );
+    }
+
+    [Fact]
+    public async Task BodyFatDeleted_PublishesBodyFatDeleted()
+    {
+        // Arrange
+        BodyFatMeasurement measurement = BodyFatMeasurement.Create(Guid.CreateVersion7(), 15m, BodyFatSource.Manual, Now, Now);
+        measurement.ClearDomainEvents();
+        measurement.Delete();
+        var @event = (BodyFatDeletedDomainEvent)measurement.DomainEvents.Single();
+
+        // Act
+        await new BodyFatDomainEventsHandler(_publisher).HandleAsync(@event, default);
+
+        // Assert
+        await _publisher.Received(1).PublishAsync
+        (
+            Arg.Is<BodyFatDeletedIntegrationEvent>(e =>
+                e.MeasurementId == measurement.Id &&
+                e.UserId == measurement.UserId &&
+                e.MeasuredAt == Now &&
+                e.EventName == EventNames.BodyMetrics.BodyFatDeleted),
             Arg.Any<CancellationToken>()
         );
     }

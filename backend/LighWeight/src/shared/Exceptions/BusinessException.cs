@@ -21,3 +21,13 @@ public interface INotFoundException
 public interface IConflictException
 {
 }
+
+/// <summary>Marks a <see cref="BusinessException"/> when a usage quota or rate limit has been reached (429)</summary>
+public interface ITooManyRequestsException
+{
+}
+
+/// <summary>Marks a <see cref="BusinessException"/> when an optional or external dependency is disabled or unavailable (503)</summary>
+public interface IServiceUnavailableException
+{
+}

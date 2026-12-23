@@ -89,3 +89,32 @@ public sealed record SkinFoldsDeletedIntegrationEvent(
 {
     public string EventName => EventNames.BodyMetrics.SkinFoldsDeleted;
 }
+
+/// <summary>
+/// A direct or estimated body fat percentage measurement has been registered or corrected.
+/// Source is a string (PhotoAi, Bioimpedance, Dexa, Manual) so consumers do not depend on the bodymetrics domain
+/// </summary>
+public sealed record BodyFatRecordedIntegrationEvent(
+    Guid     MeasurementId,
+    Guid     UserId,
+    decimal  Percentage,
+    string   Source,
+    decimal? MinPercentage,
+    decimal? MaxPercentage,
+    int?     ReliabilityScore,
+    string?  Notes,
+    DateTime MeasuredAt,
+    DateTime OccurredAtUtc) : IIntegrationEvent
+{
+    public string EventName => EventNames.BodyMetrics.BodyFatRecorded;
+}
+
+/// <summary>A body fat percentage measurement has been deleted</summary>
+public sealed record BodyFatDeletedIntegrationEvent(
+    Guid     MeasurementId,
+    Guid     UserId,
+    DateTime MeasuredAt,
+    DateTime OccurredAtUtc) : IIntegrationEvent
+{
+    public string EventName => EventNames.BodyMetrics.BodyFatDeleted;
+}

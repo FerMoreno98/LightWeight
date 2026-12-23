@@ -1,4 +1,5 @@
 using LightWeight.BodyMetrics.Domain.Aggregates;
+using LightWeight.BodyMetrics.Domain.Enum;
 using LightWeight.BodyMetrics.Domain.ValueObjects;
 using LightWeight.shared.Contracts.BodyMetrics;
 
@@ -57,4 +58,42 @@ internal static class BodyMetricsIntegrationEventMapper
 
     public static SkinFoldsRecordedIntegrationEvent SkinFoldsRecorded(SkinFolds skinFolds, DateTime occurredAtUtc)
         => SkinFoldsRecorded(skinFolds.Id, skinFolds.UserId, skinFolds.Measures, skinFolds.MeasuredAt, occurredAtUtc);
+
+    public static BodyFatRecordedIntegrationEvent BodyFatRecorded
+    (
+        Guid measurementId,
+        Guid userId,
+        decimal percentage,
+        BodyFatSource source,
+        decimal? minPercentage,
+        decimal? maxPercentage,
+        int? reliabilityScore,
+        string? notes,
+        DateTime measuredAt,
+        DateTime occurredAtUtc
+    )
+        => new(
+            measurementId,
+            userId,
+            percentage,
+            source.ToString(),
+            minPercentage,
+            maxPercentage,
+            reliabilityScore,
+            notes,
+            measuredAt,
+            occurredAtUtc);
+
+    public static BodyFatRecordedIntegrationEvent BodyFatRecorded(BodyFatMeasurement measurement, DateTime occurredAtUtc)
+        => BodyFatRecorded(
+            measurement.Id,
+            measurement.UserId,
+            measurement.Percentage,
+            measurement.Source,
+            measurement.MinPercentage,
+            measurement.MaxPercentage,
+            measurement.ReliabilityScore,
+            measurement.Notes,
+            measurement.MeasuredAt,
+            occurredAtUtc);
 }

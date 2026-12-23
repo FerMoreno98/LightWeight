@@ -15,6 +15,7 @@ public sealed class RebuildRequestedIntegrationEventHandler : IIntegrationEventH
     private readonly IWeightMeasurementRepository _weights;
     private readonly IPerimetersRepository _perimeters;
     private readonly ISkinFoldsRepository _skinFolds;
+    private readonly IBodyFatMeasurementRepository _bodyFat;
     private readonly IEventPublisher _publisher;
     private readonly IClock _clock;
 
@@ -23,6 +24,7 @@ public sealed class RebuildRequestedIntegrationEventHandler : IIntegrationEventH
         IWeightMeasurementRepository weights,
         IPerimetersRepository perimeters,
         ISkinFoldsRepository skinFolds,
+        IBodyFatMeasurementRepository bodyFat,
         IEventPublisher publisher,
         IClock clock
     )
@@ -30,6 +32,7 @@ public sealed class RebuildRequestedIntegrationEventHandler : IIntegrationEventH
         _weights = weights;
         _perimeters = perimeters;
         _skinFolds = skinFolds;
+        _bodyFat = bodyFat;
         _publisher = publisher;
         _clock = clock;
     }
@@ -46,5 +49,8 @@ public sealed class RebuildRequestedIntegrationEventHandler : IIntegrationEventH
 
         foreach (var skinFolds in await _skinFolds.GetAllOfAUserAsync(@event.UserId))
             await _publisher.PublishAsync(BodyMetricsIntegrationEventMapper.SkinFoldsRecorded(skinFolds, now), ct);
+
+        foreach (var bodyFat in await _bodyFat.GetAllOfAUserAsync(@event.UserId))
+            await _publisher.PublishAsync(BodyMetricsIntegrationEventMapper.BodyFatRecorded(bodyFat, now), ct);
     }
 }

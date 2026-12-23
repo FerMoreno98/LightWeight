@@ -51,6 +51,8 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         },
         INotFoundException => Problem(StatusCodes.Status404NotFound, "Not found", exception.Message),
         IConflictException => Problem(StatusCodes.Status409Conflict, "Conflict", exception.Message),
+        ITooManyRequestsException => Problem(StatusCodes.Status429TooManyRequests, "Too many requests", exception.Message),
+        IServiceUnavailableException => Problem(StatusCodes.Status503ServiceUnavailable, "Service unavailable", exception.Message),
         BusinessException => Problem(StatusCodes.Status400BadRequest, "The request could not be completed", exception.Message),
         // 403 and not 401: the frontend answers every 401 by refreshing the token, which would not help here
         UnauthorizedAccessException => Problem(StatusCodes.Status403Forbidden, "Forbidden", null),

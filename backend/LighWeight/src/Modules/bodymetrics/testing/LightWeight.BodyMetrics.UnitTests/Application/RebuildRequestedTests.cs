@@ -1,5 +1,6 @@
 using LightWeight.BodyMetrics.Application.Events;
 using LightWeight.BodyMetrics.Domain.Aggregates;
+using LightWeight.BodyMetrics.Domain.Enum;
 using LightWeight.BodyMetrics.Domain.Repositories;
 using LightWeight.BodyMetrics.Domain.ValueObjects;
 using LightWeight.shared.Contracts.BodyMetrics;
@@ -18,6 +19,7 @@ public class RebuildRequestedTests
     private readonly IWeightMeasurementRepository _weights = Substitute.For<IWeightMeasurementRepository>();
     private readonly IPerimetersRepository _perimeters = Substitute.For<IPerimetersRepository>();
     private readonly ISkinFoldsRepository _skinFolds = Substitute.For<ISkinFoldsRepository>();
+    private readonly IBodyFatMeasurementRepository _bodyFat = Substitute.For<IBodyFatMeasurementRepository>();
     private readonly IEventPublisher _publisher = Substitute.For<IEventPublisher>();
     private readonly IClock _clock = Substitute.For<IClock>();
     private readonly Guid _userId = Guid.CreateVersion7();
@@ -30,7 +32,8 @@ public class RebuildRequestedTests
         _weights.GetAllOfAUserAsync(Arg.Any<Guid>()).Returns([]);
         _perimeters.GetAllOfAUserAsync(Arg.Any<Guid>()).Returns([]);
         _skinFolds.GetAllOfAUserAsync(Arg.Any<Guid>()).Returns([]);
-        _handler = new RebuildRequestedIntegrationEventHandler(_weights, _perimeters, _skinFolds, _publisher, _clock);
+        _bodyFat.GetAllOfAUserAsync(Arg.Any<Guid>()).Returns([]);
+        _handler = new RebuildRequestedIntegrationEventHandler(_weights, _perimeters, _skinFolds, _bodyFat, _publisher, _clock);
     }
 
     private RebuildRequestedIntegrationEvent Request() => new(_userId, Now);
@@ -110,6 +113,35 @@ public class RebuildRequestedTests
     }
 
     [Fact]
+    public async Task PublishesEveryBodyFatMeasurement()
+    {
+        // Arrange
+        BodyFatMeasurement bodyFat = BodyFatMeasurement.Create(
+            _userId, 15.2m, BodyFatSource.PhotoAi, MeasuredAt, Now, 13.5m, 17.0m, 76, "Espejo distinto");
+        _bodyFat.GetAllOfAUserAsync(_userId).Returns([bodyFat]);
+
+        // Act
+        await _handler.HandleAsync(Request());
+
+        // Assert
+        await _publisher.Received(1).PublishAsync
+        (
+            Arg.Is<BodyFatRecordedIntegrationEvent>(e =>
+                e.MeasurementId == bodyFat.Id &&
+                e.UserId == _userId &&
+                e.Percentage == 15.2m &&
+                e.Source == "PhotoAi" &&
+                e.MinPercentage == 13.5m &&
+                e.MaxPercentage == 17.0m &&
+                e.ReliabilityScore == 76 &&
+                e.Notes == "Espejo distinto" &&
+                e.MeasuredAt == MeasuredAt &&
+                e.OccurredAtUtc == Now),
+            Arg.Any<CancellationToken>()
+        );
+    }
+
+    [Fact]
     public async Task OnlyReadsTheMeasurementsOfTheRequestedUser()
     {
         // Arrange
@@ -121,6 +153,7 @@ public class RebuildRequestedTests
         await _weights.Received(1).GetAllOfAUserAsync(_userId);
         await _perimeters.Received(1).GetAllOfAUserAsync(_userId);
         await _skinFolds.Received(1).GetAllOfAUserAsync(_userId);
+        await _bodyFat.Received(1).GetAllOfAUserAsync(_userId);
         await _weights.DidNotReceive().GetAllOfAUserAsync(otherUser);
         await _publisher.DidNotReceive().PublishAsync(Arg.Any<WeightRecordedIntegrationEvent>(), Arg.Any<CancellationToken>());
     }

@@ -36,3 +36,25 @@ public sealed class NoSkinFoldMeasuredDomainException : BodyMetricsDomainExcepti
 
     }
 }
+public sealed class InvalidBodyFatSourceDomainException : BodyMetricsDomainException
+{
+    public InvalidBodyFatSourceDomainException() : base("The body fat measurement source is not valid")
+    {
+
+    }
+}
+public sealed class InvalidBodyFatRangeDomainException : BodyMetricsDomainException
+{
+    public InvalidBodyFatRangeDomainException(string message) : base(message)
+    {
+
+    }
+}
+public sealed class BodyFatNotesTooLongDomainException : BodyMetricsDomainException
+{
+    public BodyFatNotesTooLongDomainException(int maxLength)
+        : base($"Body fat notes cannot exceed {maxLength} characters")
+    {
+
+    }
+}

@@ -1,9 +1,11 @@
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Processors;
 using LightWeight.BodyMetrics.Application;
+using LightWeight.BodyMetrics.Application.AI;
 using LightWeight.BodyMetrics.Application.Storage;
 using LightWeight.BodyMetrics.Domain.Repositories;
 using LightWeight.BodyMetrics.Domain.Uow;
+using LightWeight.BodyMetrics.Infrastructure.AI;
 using LightWeight.BodyMetrics.Infrastructure.Background;
 using LightWeight.BodyMetrics.Infrastructure.Persistence;
 using LightWeight.BodyMetrics.Infrastructure.Persistence.Repositories;
@@ -49,8 +51,18 @@ public static class DependencyInjection
         services.AddScoped<IWeightMeasurementRepository, WeightMeasurementRepository>();
         services.AddScoped<IPerimetersRepository, PerimetersRepository>();
         services.AddScoped<ISkinFoldsRepository, SkinFoldsRepository>();
+        services.AddScoped<IBodyFatMeasurementRepository, BodyFatMeasurementRepository>();
+        services.AddScoped<IBodyFatEstimationUsageStore, BodyFatEstimationUsageStore>();
         services.AddScoped<IPhotoVaultRepository, PhotoVaultRepository>();
         services.AddScoped<IProgressPhotoRepository, ProgressPhotoRepository>();
+
+        var bodyFatAiOptions = new BodyFatAiOptions();
+        configuration.GetSection(BodyFatAiOptions.SectionName).Bind(bodyFatAiOptions);
+        services.AddSingleton(bodyFatAiOptions);
+        // Without default HTTP loggers so API keys and transient photo payloads are never written to logs
+        services.AddHttpClient<IBodyFatVisionEstimator, AnthropicBodyFatVisionEstimator>(client =>
+                client.Timeout = TimeSpan.FromSeconds(Math.Clamp(bodyFatAiOptions.TimeoutSeconds, 10, 180)))
+            .RemoveAllLoggers();
 
         string photoRootPath = configuration[$"{PhotoStorageOptions.SectionName}:RootPath"]
             ?? Path.Combine(AppContext.BaseDirectory, "data", "photos");

@@ -45,6 +45,12 @@ public static class EventNames
 
         /// <summary><c>bodymetrics.skinfolds.deleted.v1</c></summary>
         public const string SkinFoldsDeleted = "bodymetrics.skinfolds.deleted.v1";
+
+        /// <summary><c>bodymetrics.bodyfat.recorded.v1</c> (registered or corrected)</summary>
+        public const string BodyFatRecorded = "bodymetrics.bodyfat.recorded.v1";
+
+        /// <summary><c>bodymetrics.bodyfat.deleted.v1</c></summary>
+        public const string BodyFatDeleted = "bodymetrics.bodyfat.deleted.v1";
     }
 
     /// <summary>Events emitted by the <b>training</b> module.</summary>

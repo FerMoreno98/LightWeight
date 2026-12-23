@@ -12,6 +12,12 @@ using LightWeight.BodyMetrics.Application.Commands.SkinFolds.RegisterSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.CorrectSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.DeleteSkinFolds;
 using LightWeight.BodyMetrics.Application.Queries.SkinFolds.GetSkinFoldsHistory;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.RegisterBodyFat;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.CorrectBodyFat;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.DeleteBodyFat;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.EstimateBodyFatFromPhotos;
+using LightWeight.BodyMetrics.Application.Queries.BodyFat.GetBodyFatHistory;
+using LightWeight.BodyMetrics.Application.Queries.BodyFat.GetBodyFatEstimationQuota;
 using LightWeight.BodyMetrics.Application.Commands.Photos.CreatePhotoVault;
 using LightWeight.BodyMetrics.Application.Commands.Photos.ChangePhotoVaultPassword;
 using LightWeight.BodyMetrics.Application.Commands.Photos.ResetPhotoVault;
@@ -61,6 +67,12 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<CorrectSkinFoldsCommand>, CorrectSkinFoldsCommandHandler>();
         services.AddScoped<ICommandHandler<DeleteSkinFoldsCommand>, DeleteSkinFoldsCommandHandler>();
         services.AddScoped<IQueryHandler<GetSkinFoldsHistoryQuery, List<SkinFoldsResponse>>, GetSkinFoldsHistoryQueryHandler>();
+        services.AddScoped<ICommandHandler<RegisterBodyFatCommand, Guid>, RegisterBodyFatCommandHandler>();
+        services.AddScoped<ICommandHandler<CorrectBodyFatCommand>, CorrectBodyFatCommandHandler>();
+        services.AddScoped<ICommandHandler<DeleteBodyFatCommand>, DeleteBodyFatCommandHandler>();
+        services.AddScoped<IQueryHandler<GetBodyFatHistoryQuery, List<BodyFatResponse>>, GetBodyFatHistoryQueryHandler>();
+        services.AddScoped<IQueryHandler<GetBodyFatEstimationQuotaQuery, BodyFatEstimationQuotaResponse>, GetBodyFatEstimationQuotaQueryHandler>();
+        services.AddScoped<ICommandHandler<EstimateBodyFatFromPhotosCommand, EstimateBodyFatFromPhotosResponse>, EstimateBodyFatFromPhotosCommandHandler>();
         services.AddScoped<ICommandHandler<CreatePhotoVaultCommand, Guid>, CreatePhotoVaultCommandHandler>();
         services.AddScoped<ICommandHandler<ChangePhotoVaultPasswordCommand>, ChangePhotoVaultPasswordCommandHandler>();
         services.AddScoped<ICommandHandler<ResetPhotoVaultCommand>, ResetPhotoVaultCommandHandler>();
@@ -86,6 +98,9 @@ public static class DependencyInjection
         services.AddScoped<IDomainEventHandler<SkinFoldsRegisteredDomainEvent>, SkinFoldsDomainEventsHandler>();
         services.AddScoped<IDomainEventHandler<SkinFoldsCorrectedDomainEvent>, SkinFoldsDomainEventsHandler>();
         services.AddScoped<IDomainEventHandler<SkinFoldsDeletedDomainEvent>, SkinFoldsDomainEventsHandler>();
+        services.AddScoped<IDomainEventHandler<BodyFatRegisteredDomainEvent>, BodyFatDomainEventsHandler>();
+        services.AddScoped<IDomainEventHandler<BodyFatCorrectedDomainEvent>, BodyFatDomainEventsHandler>();
+        services.AddScoped<IDomainEventHandler<BodyFatDeletedDomainEvent>, BodyFatDomainEventsHandler>();
         return services;
     }
 }

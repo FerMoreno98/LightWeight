@@ -14,6 +14,14 @@ using LightWeight.BodyMetrics.Application.Commands.SkinFolds.RegisterSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.CorrectSkinFolds;
 using LightWeight.BodyMetrics.Application.Commands.SkinFolds.DeleteSkinFolds;
 using LightWeight.BodyMetrics.Application.Queries.SkinFolds.GetSkinFoldsHistory;
+using LightWeight.BodyMetrics.Application.AI;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.RegisterBodyFat;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.CorrectBodyFat;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.DeleteBodyFat;
+using LightWeight.BodyMetrics.Application.Commands.BodyFat.EstimateBodyFatFromPhotos;
+using LightWeight.BodyMetrics.Application.Exceptions;
+using LightWeight.BodyMetrics.Application.Queries.BodyFat.GetBodyFatHistory;
+using LightWeight.BodyMetrics.Application.Queries.BodyFat.GetBodyFatEstimationQuota;
 using LightWeight.BodyMetrics.Application.Commands.Photos.CreatePhotoVault;
 using LightWeight.BodyMetrics.Application.Commands.Photos.ChangePhotoVaultPassword;
 using LightWeight.BodyMetrics.Application.Commands.Photos.ResetPhotoVault;
@@ -37,6 +45,8 @@ public static class BodyMetricsModule
 {
     /// <summary>Max multipart body for uploading one encrypted photo (512 KB thumb + 3 MB view + multipart overhead)</summary>
     private const long MaxPhotoUploadRequestBytes = 4 * 1024 * 1024;
+    /// <summary>Max multipart body for AI body fat estimation (up to 6 resized ~768px photos, matching Caddy's 5 MB cap)</summary>
+    private const long MaxBodyFatEstimationRequestBytes = 5 * 1024 * 1024;
 
     public static IEndpointRouteBuilder MapBodyMetricsEndpoints(this IEndpointRouteBuilder app)
     {
@@ -55,6 +65,14 @@ public static class BodyMetricsModule
         group.MapPost("/skinfolds", RegisterSkinFolds);
         group.MapPut("/skinfolds/{measurementId:guid}", CorrectSkinFolds);
         group.MapDelete("/skinfolds/{measurementId:guid}", DeleteSkinFolds);
+        group.MapGet("/body-fat", GetBodyFatHistory);
+        group.MapPost("/body-fat", RegisterBodyFat);
+        group.MapPut("/body-fat/{measurementId:guid}", CorrectBodyFat);
+        group.MapDelete("/body-fat/{measurementId:guid}", DeleteBodyFat);
+        group.MapGet("/body-fat/quota", GetBodyFatEstimationQuota);
+        group.MapPost("/body-fat/estimate-from-photos", EstimateBodyFatFromPhotos)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyFatEstimationRequestBytes));
 
         // Progress photos (E2E encrypted vault + paginated check-ins + comparator index + binary stream)
         group.MapGet("/photos/vault", GetPhotoVault);
@@ -163,6 +181,125 @@ public static class BodyMetricsModule
     {
         await mediator.SendAsync(new DeleteSkinFoldsCommand(measurementId, UserId(httpContext)), ct);
         return TypedResults.NoContent();
+    }
+
+    // ---------------------------------------------------------------- BodyFat
+
+    private static async Task<IResult> GetBodyFatHistory(IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        List<BodyFatResponse> history = await mediator.QueryAsync<GetBodyFatHistoryQuery, List<BodyFatResponse>>(
+            new GetBodyFatHistoryQuery(UserId(httpContext)), ct);
+        return TypedResults.Ok(history.Select(BodyFatApiResponse.From).ToList());
+    }
+
+    private static async Task<IResult> RegisterBodyFat(BodyFatRequest request, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        BodyFatSource source = BodyFatApiParsing.ParseSource(request.Source);
+        Guid id = await mediator.SendAsync<RegisterBodyFatCommand, Guid>(
+            new RegisterBodyFatCommand(
+                UserId(httpContext),
+                request.Percentage,
+                source,
+                request.MeasuredAt,
+                request.MinPercentage,
+                request.MaxPercentage,
+                request.ReliabilityScore,
+                request.Notes), ct);
+        return TypedResults.Ok(new { id });
+    }
+
+    private static async Task<IResult> CorrectBodyFat(Guid measurementId, BodyFatRequest request, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        BodyFatSource source = BodyFatApiParsing.ParseSource(request.Source);
+        await mediator.SendAsync(
+            new CorrectBodyFatCommand(
+                measurementId,
+                UserId(httpContext),
+                request.Percentage,
+                source,
+                request.MeasuredAt,
+                request.MinPercentage,
+                request.MaxPercentage,
+                request.ReliabilityScore,
+                request.Notes), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> DeleteBodyFat(Guid measurementId, IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        await mediator.SendAsync(new DeleteBodyFatCommand(measurementId, UserId(httpContext)), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> GetBodyFatEstimationQuota(IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        BodyFatEstimationQuotaResponse quota = await mediator.QueryAsync<GetBodyFatEstimationQuotaQuery, BodyFatEstimationQuotaResponse>(
+            new GetBodyFatEstimationQuotaQuery(UserId(httpContext)), ct);
+        return TypedResults.Ok(quota);
+    }
+
+    private static async Task<IResult> EstimateBodyFatFromPhotos(
+        [FromForm] string sex,
+        [FromForm] DateOnly checkInDate,
+        [FromForm] DateOnly? previousCheckInDate,
+        [FromForm] decimal? previousPercentage,
+        IFormFile? currentFront,
+        IFormFile? currentSide,
+        IFormFile? currentBack,
+        IFormFile? previousFront,
+        IFormFile? previousSide,
+        IFormFile? previousBack,
+        BodyFatAiOptions aiOptions,
+        IMediator mediator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        Sex parsedSex = BodyFatApiParsing.ParseSex(sex);
+
+        List<BodyFatEstimationPhoto> currentPhotos = await ReadPhotoSetAsync(
+            [(PhotoPose.Front, currentFront), (PhotoPose.Side, currentSide), (PhotoPose.Back, currentBack)],
+            aiOptions.MaxImageBytes,
+            ct);
+
+        List<BodyFatEstimationPhoto> previousPhotos = await ReadPhotoSetAsync(
+            [(PhotoPose.Front, previousFront), (PhotoPose.Side, previousSide), (PhotoPose.Back, previousBack)],
+            aiOptions.MaxImageBytes,
+            ct);
+
+        EstimateBodyFatFromPhotosResponse result = await mediator.SendAsync<EstimateBodyFatFromPhotosCommand, EstimateBodyFatFromPhotosResponse>(
+            new EstimateBodyFatFromPhotosCommand(
+                UserId(httpContext),
+                parsedSex,
+                checkInDate,
+                currentPhotos,
+                previousCheckInDate,
+                previousPercentage,
+                previousPhotos.Count > 0 ? previousPhotos : null),
+            ct);
+
+        return TypedResults.Ok(result);
+    }
+
+    private static async Task<List<BodyFatEstimationPhoto>> ReadPhotoSetAsync(
+        (PhotoPose Pose, IFormFile? File)[] files,
+        int maxImageBytes,
+        CancellationToken ct)
+    {
+        var photos = new List<BodyFatEstimationPhoto>(3);
+        foreach ((PhotoPose pose, IFormFile? file) in files)
+        {
+            if (file is null) continue;
+            if (file.Length <= 0)
+                throw new InvalidBodyFatEstimationPhotosApplicationException("Una de las fotos enviadas está vacía");
+            if (file.Length > maxImageBytes)
+                throw new InvalidBodyFatEstimationPhotosApplicationException("Una de las fotos supera el tamaño máximo permitido");
+
+            await using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, ct);
+            photos.Add(new BodyFatEstimationPhoto(pose, ms.ToArray(), file.ContentType ?? string.Empty));
+        }
+
+        return photos;
     }
 
     // ---------------------------------------------------------------- Progress Photos: Vault
