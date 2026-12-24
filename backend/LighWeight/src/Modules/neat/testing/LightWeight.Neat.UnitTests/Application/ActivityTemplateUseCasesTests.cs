@@ -149,9 +149,26 @@ public class ActivityTemplateUseCasesTests
         _logs.GetOfADayAsync(_userId, Today, Arg.Any<CancellationToken>()).Returns([log]);
         var handler = new GetActivityTemplatesQueryHandler(_templates, _logs, _clock);
 
-        List<ActivityTemplateResponse> result = await handler.HandleAsync(new GetActivityTemplatesQuery(_userId));
+        ActivityTemplatesResponse result = await handler.HandleAsync(new GetActivityTemplatesQuery(_userId));
 
         Assert.Equal([("Fútbol", 0, 0), ("Protocolo teletrabajo", 2, 1200)],
-            result.Select(t => (t.Name, t.TimesToday, t.CaloriesToday)));
+            result.Templates.Select(t => (t.Name, t.TimesToday, t.CaloriesToday)));
+        Assert.Equal(1200, result.CaloriesToday);
+    }
+
+    [Fact]
+    public async Task List_CountsTodaysCaloriesOfADeletedTemplate()
+    {
+        ActivityTemplate football = Existing();
+        ActivityTemplate deleted = Existing("Paseo");
+        _templates.GetOfAUserAsync(_userId, Arg.Any<CancellationToken>()).Returns([football]);
+        _logs.GetOfADayAsync(_userId, Today, Arg.Any<CancellationToken>())
+            .Returns([ActivityLog.Start(football, Today), ActivityLog.Start(deleted, Today)]);
+        var handler = new GetActivityTemplatesQueryHandler(_templates, _logs, _clock);
+
+        ActivityTemplatesResponse result = await handler.HandleAsync(new GetActivityTemplatesQuery(_userId));
+
+        Assert.Equal("Fútbol", Assert.Single(result.Templates).Name);
+        Assert.Equal(1200, result.CaloriesToday);
     }
 }

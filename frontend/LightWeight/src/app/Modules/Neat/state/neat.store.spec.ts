@@ -16,7 +16,7 @@ describe('NeatStore', () => {
 
     function setup(overrides: Partial<Record<keyof NeatApiService, unknown>> = {}) {
         const api = {
-            getTemplates: vi.fn(() => of([protocol])),
+            getTemplates: vi.fn(() => of({ caloriesToday: 40, templates: [protocol] })),
             createTemplate: vi.fn(() => of({ id: 't-2' })),
             updateTemplate: vi.fn(() => of(void 0)),
             deleteTemplate: vi.fn(() => of(void 0)),
@@ -33,8 +33,8 @@ describe('NeatStore', () => {
 
     const status = (code: number) => vi.fn(() => throwError(() => new HttpErrorResponse({ status: code })));
 
-    it('loads the activities and adds up the kcal of today', async () => {
-        const { store } = setup({ getTemplates: vi.fn(() => of([protocol, { ...protocol, id: 't-2', caloriesToday: 600 }])) });
+    it('takes the kcal of today from the server, with the ones of deleted activities', async () => {
+        const { store } = setup({ getTemplates: vi.fn(() => of({ caloriesToday: 640, templates: [protocol] })) });
 
         expect(await store.loadTemplates()).toBe(true);
 
@@ -51,14 +51,17 @@ describe('NeatStore', () => {
         expect(api.addOne).toHaveBeenCalledWith('t-1');
         expect(api.removeOne).toHaveBeenCalledWith('t-1');
         expect(api.getTemplates).toHaveBeenCalledTimes(2);
-        // The history is only read when some page shows it
+        // Nobody asked for the history
         expect(api.getHistory).not.toHaveBeenCalled();
     });
 
-    it('refreshes the history after +1 when it is on screen', async () => {
+    it('refreshes the history after +1 and -1 only when it is on screen', async () => {
         const { store, api } = setup();
-        await store.loadHistory();
+        await store.addOne('t-1', true);
+        await store.removeOne('t-1', true);
+        expect(api.getHistory).toHaveBeenCalledTimes(2);
 
+        // Back in the home: it was loaded before, but nobody shows it
         await store.addOne('t-1');
 
         expect(api.getHistory).toHaveBeenCalledTimes(2);
@@ -113,5 +116,30 @@ describe('NeatStore', () => {
 
         expect(api.getHistory).toHaveBeenCalledTimes(2);
         expect(api.getTemplates).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the error of the activities when the history loads well', async () => {
+        const { store } = setup({ getTemplates: status(500) });
+
+        expect(await store.correct('l-1', { date: '2026-12-23', times: 1, caloriesPerTime: 40 })).toBe(false);
+
+        expect(store.history()).toEqual([entry]);
+        expect(store.error()).toBe('No se han podido cargar tus actividades');
+    });
+
+    it('is saving until everything is read again, and ignores a second save meanwhile', async () => {
+        const templates = new Subject<{ caloriesToday: number; templates: ActivityTemplate[] }>();
+        const { store, api } = setup({ getTemplates: vi.fn(() => templates) });
+
+        const first = store.deleteEntry('l-1');
+        await vi.waitFor(() => expect(api.getTemplates).toHaveBeenCalled());
+        expect(store.saving()).toBe(true);
+        expect(await store.deleteEntry('l-1')).toBe(false);
+        templates.next({ caloriesToday: 0, templates: [] });
+        templates.complete();
+
+        expect(await first).toBe(true);
+        expect(api.deleteEntry).toHaveBeenCalledTimes(1);
+        expect(store.saving()).toBe(false);
     });
 });

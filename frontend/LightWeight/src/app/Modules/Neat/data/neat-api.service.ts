@@ -15,6 +15,12 @@ export interface ActivityTemplate {
     caloriesToday: number;
 }
 
+export interface ActivityTemplates {
+    /** kcal of everything done today, also of the activities deleted afterwards */
+    caloriesToday: number;
+    templates: ActivityTemplate[];
+}
+
 export interface SaveActivityTemplateRequest {
     name: string;
     caloriesPerTime: number;
@@ -40,13 +46,18 @@ export interface CorrectActivityRequest {
     caloriesPerTime: number;
 }
 
+/** Same limits as the domain (ActivityLimits) */
+export const MAX_CALORIES = 5000;
+export const MAX_MINUTES = 1440;
+export const MAX_TIMES = 100;
+
 @Service()
 export class NeatApiService {
     private http = inject(HttpClient);
     private baseUrl = `${environment.apiUrl}/neat`;
 
-    getTemplates(): Observable<ActivityTemplate[]> {
-        return this.http.get<ActivityTemplate[]>(`${this.baseUrl}/templates`);
+    getTemplates(): Observable<ActivityTemplates> {
+        return this.http.get<ActivityTemplates>(`${this.baseUrl}/templates`);
     }
 
     createTemplate(request: SaveActivityTemplateRequest): Observable<{ id: string }> {

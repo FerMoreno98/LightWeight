@@ -11,7 +11,7 @@ Activity outside the training: templates created once and a counter of times per
 - **One log per template and day** (unique index). Moving a log onto a day that already has one answers 409: they are not merged.
 - **Deleting is two steps**, as in BodyMetrics: `log.Delete()` (or a `RemoveOne()` that returns `true`) raises the event, then `repository.Remove(log)`. Without the first, the Dashboard never knows.
 - **Any change publishes the same `recorded` event** with every value. A correction of the date is also an upsert by `ActivityLogId`.
-- **Soft deleted templates** are hidden by a query filter; their logs stay and can still be corrected. Their name can be used again.
+- **Soft deleted templates** are hidden by a query filter; their logs stay and can still be corrected. Their name can be used again. The kcal of today are added from the logs, not from the visible templates: deleting one keeps what was done.
 - **+1 is a read and a write**, without a concurrency token: two devices at the same instant could lose one, or the second first tap of the day hit the unique index (500). The frontend blocks the buttons while it saves; accepted for a personal counter.
 - **The frontend does not add on its own**: after each tap it reads the templates again, so a page left open since yesterday shows the right day.
 

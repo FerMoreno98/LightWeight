@@ -50,7 +50,7 @@ public static class NeatModule
 
     private static async Task<IResult> GetTemplates(IMediator mediator, HttpContext httpContext, CancellationToken ct)
     {
-        var templates = await mediator.QueryAsync<GetActivityTemplatesQuery, List<ActivityTemplateResponse>>(
+        var templates = await mediator.QueryAsync<GetActivityTemplatesQuery, ActivityTemplatesResponse>(
             new GetActivityTemplatesQuery(UserId(httpContext)), ct);
         return TypedResults.Ok(templates);
     }

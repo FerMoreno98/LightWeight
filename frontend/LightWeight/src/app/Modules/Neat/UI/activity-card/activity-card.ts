@@ -1,6 +1,6 @@
 import { Component, inject, input, OnInit, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ActivityTemplate } from '../../data/neat-api.service';
+import { ActivityTemplate, MAX_TIMES } from '../../data/neat-api.service';
 import { NeatStore } from '../../state/neat.store';
 
 const kcal = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
@@ -18,6 +18,7 @@ const kcal = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 })
 export class ActivityCard implements OnInit {
     protected readonly store = inject(NeatStore);
+    protected readonly maxTimes = MAX_TIMES;
 
     manage = input(false);
     edited = output<ActivityTemplate>();

@@ -44,6 +44,7 @@ public class ActivityLogRepository : IActivityLogRepository
             .Where(l => l.UserId == userId)
             .OrderByDescending(l => l.Date)
             .ThenBy(l => l.Name)
+            .ThenByDescending(l => l.Id)
             .Take(count)
             .ToListAsync(cancellationToken);
     }

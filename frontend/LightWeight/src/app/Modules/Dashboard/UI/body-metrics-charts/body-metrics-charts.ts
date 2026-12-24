@@ -18,6 +18,8 @@ import { bodyFatSourceLabel } from '../../../BodyMetrics/data/body-fat-api.servi
 
 const HALF_WEEK_MS = 3.5 * 24 * 60 * 60 * 1000;
 const dayMonth = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+/** Start of a week: a calendar day at 00:00 UTC, read in UTC so a time zone behind it does not show the day before */
+const weekDay = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const kcal = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 const rate = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' });
@@ -84,7 +86,7 @@ export class BodyMetricsCharts implements OnInit {
                 points: weeklyAverages.map(a => ({
                     x: Date.parse(a.weekStart) + HALF_WEEK_MS,
                     y: a.average,
-                    note: `semana del ${dayMonth.format(new Date(a.weekStart))}, ${a.count} ${a.count === 1 ? 'pesaje' : 'pesajes'}`,
+                    note: `semana del ${weekDay.format(new Date(a.weekStart))}, ${a.count} ${a.count === 1 ? 'pesaje' : 'pesajes'}`,
                 })),
             },
             {
@@ -132,7 +134,7 @@ export class BodyMetricsCharts implements OnInit {
         return weeks.map(w => ({
             x: this.weekX(w.weekStart),
             y: w.calories - averageCalories,
-            title: `Semana del ${dayMonth.format(new Date(`${w.weekStart}T00:00:00Z`))}`,
+            title: `Semana del ${weekDay.format(new Date(`${w.weekStart}T00:00:00Z`))}`,
             strength: strengthOf(w.daysLogged),
             details: [`${kcal.format(w.calories)} kcal/día`, `${w.daysLogged} de 7 días con diario`],
         }));
@@ -165,7 +167,7 @@ export class BodyMetricsCharts implements OnInit {
                 .map(w => ({
                     x: this.weekX(w.weekStart),
                     y: w.proteinPerKg,
-                    title: `Semana del ${dayMonth.format(new Date(`${w.weekStart}T00:00:00Z`))}`,
+                    title: `Semana del ${weekDay.format(new Date(`${w.weekStart}T00:00:00Z`))}`,
                     note: `${w.daysLogged} de 7 días con diario`,
                 })),
         },
@@ -182,7 +184,7 @@ export class BodyMetricsCharts implements OnInit {
             points: this.store.activity().map(w => ({
                 x: this.weekX(w.weekStart),
                 y: w.calories,
-                title: `Semana del ${dayMonth.format(new Date(`${w.weekStart}T00:00:00Z`))}`,
+                title: `Semana del ${weekDay.format(new Date(`${w.weekStart}T00:00:00Z`))}`,
                 details: [`${w.times} ${w.times === 1 ? 'vez' : 'veces'} en ${w.activeDays} ${w.activeDays === 1 ? 'día' : 'días'}`],
             })),
         },

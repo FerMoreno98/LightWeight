@@ -45,7 +45,7 @@ What was done of an activity in a day: **one per template and day**.
 
 | Method | Route | Body | Response |
 |---|---|---|---|
-| `GET` | `/templates` | — | `[{ id, name, caloriesPerTime, minutesPerTime, description, timesToday, caloriesToday }]`, by name |
+| `GET` | `/templates` | — | `{ caloriesToday, templates: [{ id, name, caloriesPerTime, minutesPerTime, description, timesToday, caloriesToday }] }`, by name. The outer `caloriesToday` is the total of the day, also with the activities deleted afterwards |
 | `POST` | `/templates` | `{ name, caloriesPerTime, minutesPerTime?, description? }` | `{ id }`; 409 if the name is repeated |
 | `PUT` | `/templates/{id}` | same | 204; the days already logged do not change |
 | `DELETE` | `/templates/{id}` | — | 204; the history is kept |

@@ -41,7 +41,7 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<UndoActivityCommand, int>, UndoActivityCommandHandler>();
         services.AddScoped<ICommandHandler<CorrectActivityCommand>, CorrectActivityCommandHandler>();
         services.AddScoped<ICommandHandler<DeleteActivityCommand>, DeleteActivityCommandHandler>();
-        services.AddScoped<IQueryHandler<GetActivityTemplatesQuery, List<ActivityTemplateResponse>>, GetActivityTemplatesQueryHandler>();
+        services.AddScoped<IQueryHandler<GetActivityTemplatesQuery, ActivityTemplatesResponse>, GetActivityTemplatesQueryHandler>();
         services.AddScoped<IQueryHandler<GetActivityHistoryQuery, List<ActivityResponse>>, GetActivityHistoryQueryHandler>();
 
         // The dashboard asks to publish again the activities of a user when it rebuilds its projections

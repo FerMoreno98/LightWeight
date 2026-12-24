@@ -1,7 +1,7 @@
 import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmDialog } from '../../../../Shared/confirm-dialog/confirm-dialog';
-import { ActivityEntry, ActivityTemplate } from '../../data/neat-api.service';
+import { ActivityEntry, ActivityTemplate, MAX_CALORIES, MAX_MINUTES, MAX_TIMES } from '../../data/neat-api.service';
 import { NeatStore } from '../../state/neat.store';
 import { ActivityCard } from '../activity-card/activity-card';
 
@@ -10,11 +10,6 @@ const dayFormatter = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: '
 const kcal = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 /** Day of the user (Europe/Madrid, like the server) as YYYY-MM-DD */
 const isoDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
-
-/** Same limits as the domain */
-const MAX_CALORIES = 5000;
-const MAX_MINUTES = 1440;
-const MAX_TIMES = 100;
 
 function between(value: number | null, max: number): value is number {
     return value !== null && Number.isInteger(value) && value >= 1 && value <= max;
@@ -110,7 +105,7 @@ export class ActivityPage implements OnInit {
             return;
         }
         if (minutes !== null && !between(minutes, MAX_MINUTES)) {
-            this.formError.set('Los minutos deben ser un número entero mayor que cero');
+            this.formError.set(`Los minutos deben ser un número entero entre 1 y ${kcal.format(MAX_MINUTES)}`);
             return;
         }
         this.formError.set(null);
