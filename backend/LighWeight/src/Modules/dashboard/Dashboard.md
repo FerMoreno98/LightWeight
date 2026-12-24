@@ -15,6 +15,7 @@ It does not decide anything: it records what already happened elsewhere. That is
 | `WeightProjection` | `dashboard_BodyWeights` | `bodymetrics.weight.{recorded,deleted}.v1` | `MeasuredAt`, `Weight` (kg) |
 | `PerimetersProjection` | `dashboard_BodyPerimeters` | `bodymetrics.perimeters.{recorded,deleted}.v1` | `MeasuredAt`, the 14 perimeters (cm, null if not measured) |
 | `SkinFoldsProjection` | `dashboard_BodySkinFolds` | `bodymetrics.skinfolds.{recorded,deleted}.v1` | `MeasuredAt`, the 6 skinfolds (mm) and `Summatory` (null without the six) |
+| `BodyFatProjection` | `dashboard_BodyFat` | `bodymetrics.bodyfat.{recorded,deleted}.v1` | `MeasuredAt`, `Percentage`, `Source` (PhotoAi, Bioimpedance, Dexa, Manual), optional range, reliability and notes |
 
 All of them are keyed by the `MeasurementId` of bodymetrics and indexed by `(UserId, MeasuredAt)`, which is how the charts read them.
 
@@ -40,9 +41,9 @@ Keyed by the `DiaryDayId` of nutrition, indexed by `(UserId, Date)`. The data co
 | Calculation | Where | Rule |
 |---|---|---|
 | Weekly average of the weight | `Application/Calculations/WeeklyAverages.cs` | ISO weeks (Monday 00:00 to Sunday, UTC); average of the weigh-ins of the week rounded to 2 decimals; weeks without weigh-ins do not appear |
-| Estimated 1RM | `Calculations/Training/OneRepMax.cs` | Epley counting the repetitions in reserve (RIR = 10 − RPE): `weight × (1 + (reps + RIR) / 30)`. E.g. 100 kg × 10 @ RPE 8 → 140 kg. Not estimated for body weight sets, sets with a technique (drop set, cluster, myo-rep), without load, or with reps + RIR over **30**; flagged **less precise** over **15** |
+| Estimated 1RM | `Calculations/Training/OneRepMax.cs` | Epley counting the repetitions in reserve (RIR = 10 − RPE): `weight × (1 + (reps + RIR) / 30)`. E.g. 100 kg × 10 @ RPE 8 → 140 kg. Not estimated for body weight sets, sets with a technique (drop set, cluster, myo-rep, rest-pause, and their mini-sets), without load, or with reps + RIR over **30**; flagged **less precise** over **15** |
 | Repetition zone | `Calculations/Training/RepZones.cs` | Of an exercise in a session, from the **planned range of its first set** (its middle: 8–10 → 9); an extra set uses the repetitions performed. **Strength ≤ 6, hypertrophy 7–15, endurance ≥ 16** |
-| Weekly volume | `Calculations/Training/WeeklyVolume.cs` | Per training week (microcycle, drawn at its first session). Each set adds 1 to every muscle group of its **planned set**; an extra set, to the ones of the **exercise** |
+| Weekly volume | `Calculations/Training/WeeklyVolume.cs` | Per training week (microcycle, drawn at its first session). Each set adds 1 to every muscle group of its **planned set**; an extra set, to the ones of the **exercise**. Each mini-set counts as one more set |
 | Fatigue between sets | `Calculations/Training/SetFatigue.cs` | Per exercise and session, with the sets that can be estimated in their order: `(1RM₁ − 1RMₙ) / 1RM₁ × 100` from the first to the second and to the last set (negative if it improved). Needs two sets; labelled with its zone so efforts are never mixed |
 | Session load | `Calculations/Training/SessionLoad.cs` | Per session, ordered from the oldest: `TotalSets` (every set performed: planned, extra, body weight and techniques) and `AverageRpe` (average RPE of sets with `Rpe > 0`, rounded to 1 decimal, null when none has RPE). Independent of 1RM estimations so every session has data |
 | Trend of an exercise | `ExerciseHistory.Trend` | Best estimated 1RM of the last session against the previous session in the same zone, in % |
@@ -64,6 +65,8 @@ Calculations are done **when reading**, not stored as projections: the volumes a
 | `bodymetrics.perimeters.deleted.v1` | BodyMetrics | Delete the perimeters |
 | `bodymetrics.skinfolds.recorded.v1` | BodyMetrics | Upsert the skinfolds and their summatory |
 | `bodymetrics.skinfolds.deleted.v1` | BodyMetrics | Delete the skinfolds |
+| `bodymetrics.bodyfat.recorded.v1` | BodyMetrics | Upsert the body fat percentage |
+| `bodymetrics.bodyfat.deleted.v1` | BodyMetrics | Delete the body fat percentage |
 | `training.session.finished.v1` | Training | Upsert the session and replace its sets (no duplicates if it arrives twice) |
 | `training.location.renamed.v1` | Training | Update `LocationName` on every session of that user at that location |
 | `nutrition.day.recorded.v1` | Nutrition | Upsert the day by `DiaryDayId` |
@@ -101,12 +104,15 @@ All endpoints require authentication and work on the projections of the authenti
 | `GET` | `/bodymetrics/weight` | — | `{ points: [{ measuredAt, weight }], weeklyAverages: [{ weekStart, average, count }] }` — whole history, from the oldest |
 | `GET` | `/bodymetrics/perimeters` | — | `[{ measuredAt, neck, …, leftCalf }]` — whole history, null if not measured |
 | `GET` | `/bodymetrics/skinfolds` | — | `[{ measuredAt, abdominal, …, calf, summatory, fatPercentage }]` — whole history, summatory only with the six; fatPercentage also needs the sex of the user |
+| `GET` | `/bodymetrics/body-fat` | — | `[{ measuredAt, percentage, source, minPercentage, maxPercentage, reliabilityScore, notes }]` — whole history, from the oldest |
 | `GET` | `/training/volume` | — | `[{ microcycleId, weekNumber, startedAt, setsByMuscle: { "Chest": 12, … } }]` |
 | `GET` | `/training/sessions` | `?macrocycleId=` (optional) | `[{ sessionId, name, weekNumber, startedAt, totalSets, averageRpe, motivation, sleep, doms, nutrition, locationId, locationName }]`; `nutrition` = `{ previousDayCalories, previousDayCarbohydratePerKg, sameDayCalories, proteinPerKgLast7Days }` (each null without diary or weight) or null |
 | `GET` | `/training/locations` | `?macrocycleId=` (optional) | `{ locations: [{ id, name }], hasUnassigned }` — distinct locations present in finished sessions (including soft deleted ones) |
 | `GET` | `/nutrition/weekly` | — | `{ averageCalories, recentCalories, weeks: [{ weekStart, calories, daysLogged, proteinPerKg }] }` — whole history of the diary, from the oldest |
 | `GET` | `/training/exercises` | `?exercisesMacrocycleId=` (only the exercises performed in it), `?marksMacrocycleId=` (sessions, 1RM and trend with its sessions only; 0 / null when it has none), `?locationId=` / `?unassignedLocation=true` (marks of that location only). Independent, all optional | `[{ exerciseId, name, lastPerformedAt, sessions, lastEstimatedOneRepMax, trend, lastLocationId, lastLocationName }]`, from the most recently trained (`lastPerformedAt` always from the whole history) |
 | `GET` | `/training/exercises/{exerciseId}` | `?macrocycleId=`, `?locationId=` / `?unassignedLocation=true` (only matching sessions; empty lists when there are none) | `{ name, progression[…], fatigue[{ performedAt, zone, firstToSecond, firstToLast }], recentSessions[…], locations, hasUnassignedLocation }`; **404** if the user never performed it (same answer for an id that does not exist, so other users' data cannot be probed) |
+
+The MCP server (`App/LightWeight.Mcp`) does not use these endpoints: it sends the bounded queries of `Application/Queries/Mcp` through the mediator.
 
 ## Frontend
 
@@ -117,6 +123,7 @@ The charts are grouped by area: body measurements (and, in the future, nutrition
 * **Perímetros**: the perimeters chosen with a selector (waist by default, up to 4 at once). Below, "Cambio desde la primera medida": horizontal bars with the cm gained or lost by each selected perimeter (only with two or more measurements), in the color of its line.
 * **Sumatorio de pliegues**: only the measurements with the six skinfolds.
 * **Pliegues**: the skinfolds chosen with a selector (up to 4). Separate from the summatory because their scales are very different (one axis per chart).
+* **% graso**: one series per source (skinfolds with Yuhasz, AI, DEXA, bioimpedance, manual), never joined, because their precision is different.
 * **Recalcular**: commented out in the template. `POST /rebuild` stays available as a repair tool.
 
 Common to every time chart (`time-chart-options.ts`, `chart-plugins.ts`): a dashed vertical line at the hovered date, the current value written at the end of the main lines (`endLabel`), axis numbers in Barlow Condensed and a compact tooltip with no arrow. The bars over time take their width from the median gap between their dates (`bar-width.ts`), not the smallest one as Chart.js does, so two sessions on one day or two weeks started together do not turn every bar into a line. Chosen on 2026-11-18 from a mock with options per chart (https://claude.ai/artifact/MSC4MQKBh8RU834buLQeiU).
@@ -141,4 +148,4 @@ Training charts:
 * **The rebuild is not atomic.** Emptying and refilling are separate writes; if it fails halfway, running it again leaves everything right.
 * **Range:** Progreso filters by macrocycle (see Endpoints); with the marks filtered, the trend only compares inside the macrocycle (the first session of the macrocycle has no comparison). The other charts show the whole history. A mesocycle filter would be the same `WHERE` on `MesocycleId`. Choosing any past cycle (not only the active one) needs its list: Training would publish its cycle start/finish events for the selector and for the body measurement charts, where a cycle translates to its date range.
 * **Fat percentage:** done. The dashboard keeps the sex from `userprofile.profile.recorded.v1` and calculates it when reading the skinfolds (`FatPercentage` in `GET /bodymetrics/skinfolds`), with the Yuhasz formula duplicated from bodymetrics.
-* **Future sources:** Nutrition (FatSecret data: calories and macros) and NEAT. Each one will publish its integration events and subscribe to `dashboard.rebuild.requested.v1`.
+* **Future sources:** NEAT. It will publish its integration events and subscribe to `dashboard.rebuild.requested.v1`.

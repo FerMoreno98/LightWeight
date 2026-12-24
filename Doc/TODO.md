@@ -2,57 +2,13 @@
 
 Ideas y funcionalidades previstas para más adelante, con el contexto técnico acordado para retomarlas sin empezar de cero.
 
-## Intérprete de datos con IA (Servidor MCP)
+## Servidor MCP
 
-### Objetivo
+La v1 de solo lectura está terminada (tools, PAT y OAuth 2.1); ver la sección *Servidor MCP* del `README.md`.
 
-Permitir consultar e interpretar el progreso de forma conversacional a partir de las proyecciones y cálculos deterministas del módulo `Dashboard` (evolución de peso y ritmo semanal, perímetros/pliegues, carga y RPE, bienestar, volumen semanal por músculo, tendencias de 1RM, fatiga intra-sesión y nutrición): por ejemplo, evaluar si el ritmo de bajada/subida de peso es adecuado, si conviene hacer una descarga o si toca cambiar de mesociclo.
-
-### Enfoque elegido: empezar por un servidor MCP
-
-- **Por qué MCP primero (en lugar de un chat integrado desde el día 1):**
-  - **Coste de IA = 0 €** en el servidor: cada usuario conecta su propia suscripción (Claude, ChatGPT u otro cliente MCP) y usa el mejor modelo disponible.
-  - **Sin mantenimiento de producto extra al principio:** evita construir y mantener UI de chat, streaming, historial de conversaciones y control de cuotas/abuso antes de validar si la experiencia aporta valor real entrenando.
-  - **Descartado modelo local:** sin GPU el rendimiento/razonamiento no compensa, y pagar GPU dedicada saldría mucho más caro que una API.
-- **Reutilización futura:** las *tools* de lectura diseñadas para el MCP son exactamente las mismas que consumiría un chat integrado en LightWeight (p. ej. con `Microsoft.Extensions.AI` y un modelo intermedio/económico) si más adelante se quiere una experiencia sin fricción para usuarios no técnicos.
-
-### Filosofía de interpretación: rigor del dato, criterio libre
-
-LightWeight está pensado para usuarios que saben de programación del entrenamiento y tienen su propia filosofía (volumen, intensidad, enfoque de descargas, contexto personal). Además, el valor real del MCP está en preguntas abiertas y multifactoriales (*"llevo 3 semanas estancado en X ejercicio, ¿por qué puede ser y qué sugieres?"*, *"según mi alimentación y mi NEAT, ¿por qué no bajo de peso?"*), que no se resuelven con reglas rígidas.
-
-- **Qué SÍ fija el MCP (semántica y calidad del dato, cero dogma):** las descripciones y respuestas de las *tools* deben explicar con precisión qué significa cada métrica y sus límites para evitar alucinaciones o malas lecturas (p. ej., qué implica `lessPrecise` en 1RM con `reps + RIR > 15`, que las marcas pueden depender de `locationId`, que la media calórica semanal solo promedia `daysLogged`, o cómo se calculan el volumen semanal y la proteína de los últimos 7 días).
-- **Qué NO impone el MCP:** ninguna escuela única ni reglas cerradas de programación. El modelo razona libremente adaptándose a los "moldes", contexto e instrucciones del usuario.
-- **Prompts opcionales de MCP (de conveniencia):** opcionalmente se pueden ofrecer 1–2 prompts predefinidos no obligatorios (p. ej., investigar estancamiento en un ejercicio o cruzar peso + calorías + NEAT) como punto de partida rápido.
-
-### Arquitectura y piezas técnicas previstas
-
-- **Ubicación (capa de entrada transversal):** no acoplar el servidor MCP dentro de `Dashboard.Api`, sino exponerlo como una capa de entrada propia (p. ej. `src/App/LightWeight.Mcp` o en `LightWeight.App`) que despacha `IQuery`/`ICommand` a través de `IMediator`. Así `Dashboard` se mantiene estrictamente de solo lectura y, cuando se añadan acciones de escritura sobre `Training` o `BodyMetrics`, no hay que mover ni acoplar módulos entre sí.
-- **SDK y transporte:** `ModelContextProtocol.AspNetCore` en `/api/mcp` usando **Streamable HTTP en modo stateless** (ya enrutado por Caddy bajo `/api/*` y sin estado de sesión en memoria).
-- **Seguridad y aislamiento:** el `UserId` siempre sale del `ClaimsPrincipal` autenticado (nunca como parámetro de una *tool*). Anotar cada *tool* con metadatos MCP (`readOnlyHint`, `destructiveHint`) para que el cliente de IA pida confirmación antes de cualquier escritura. Separar permisos por *scope* (p. ej. `dashboard:read` vs `training:write`).
-- **Base de datos de entrada (lectura):** exponer queries acotadas en `LightWeight.Dashboard.Application` (no volcar históricos completos como los endpoints de gráficas), reutilizando los stores y cálculos puros de `Calculations/`:
-  - `get_overview`: resumen de últimas 8–12 semanas (peso semanal + ritmo, nutrición reciente, carga/bienestar, ejercicios que suben / a vigilar, rango disponible).
-  - `get_body_composition`: medias semanales de peso, perímetros, pliegues y % de grasa en una ventana configurable.
-  - `get_training_load`: carga, RPE medio, bienestar, nutrición alrededor de la sesión y volumen semanal por grupo muscular.
-  - `get_strength_progress`: listado filtrable de ejercicios con 1RM estimado, tendencia y ubicación.
-  - `get_exercise_detail`: progresión de 1RM (`lessPrecise`), fatiga intra-sesión por zona y últimas sesiones con series.
-  - `get_nutrition_history`: medias semanales, `daysLogged` y proteína g/kg (y actividad/NEAT cuando exista).
-- **Autenticación por fases:**
-  - **Fase 1 (MVP rápido):** Personal Access Token (PAT) revocable en `Auth` (guardado hasheado con SHA-256) vía `Authorization: Bearer`. Usable al instante desde Gemini CLI, Claude Code, Cursor o MCP Inspector sin tocar `Caddyfile`.
-  - **Fase 2 (clientes web/móvil de consumo):** OAuth 2.1 + PKCE + discovery `/.well-known/*` en `Auth` (y rutas en `Caddyfile` + pantalla de consentimiento en Angular) para conectar directamente desde Claude.ai, ChatGPT y Gemini web/móvil sin cambiar las *tools*.
-
-### Hoja de ruta por fases
-
-1. **v1 — Solo lectura (Bloques 1–3):**
-   - **Bloque 1:** Queries MCP en `Dashboard.Application` + tests unitarios puros (xUnit + NSubstitute).
-   - **Bloque 2:** Autenticación MCP en `Auth` (PAT en Fase 1; OAuth 2.1 en Fase 2) + UI mínima en perfil.
-   - **Bloque 3:** Servidor MCP en `/api/mcp` (`ModelContextProtocol.AspNetCore`) + rate limiting + pruebas reales con cliente MCP.
-2. **v2 — Escritura quirúrgica (cuando v1 esté validada):**
-   - Exponer acciones concretas y acotadas reutilizando `Commands` existentes (p. ej. consultar/añadir series a plantillas de `Training`, registrar medidas en `BodyMetrics`), sin borrados destructivos masivos y teniendo en cuenta la nota de `Doc/TechnicalDebt.md` sobre editar plantillas ya entrenadas.
-
-### Contexto que conviene añadir antes o a la vez
-
-- **Objetivo actual del usuario** (definición, volumen, mantenimiento, ritmo objetivo): sin saber la fase actual, el modelo no puede juzgar si una tendencia de peso o rendimiento es positiva o una señal de alerta.
-- **Metadatos de ciclos (macrociclo/mesociclo activo)** en `Dashboard` (fecha inicio/fin, semana actual, total de semanas y objetivo del bloque), para poder responder con criterio sobre descargas o cambio de mesociclo.
+- **Pendiente: v2, escritura quirúrgica (cuando la v1 esté validada).** Exponer acciones concretas y acotadas reutilizando `Commands` existentes (p. ej. consultar/añadir series a plantillas de `Training`, registrar medidas en `BodyMetrics`), sin borrados destructivos masivos y teniendo en cuenta la nota de `Doc/TechnicalDebt.md` sobre editar plantillas ya entrenadas. Necesita un *scope* propio (p. ej. `training:write`) y anotar cada tool (`readOnlyHint`, `destructiveHint`) para que el cliente pida confirmación antes de escribir.
+- **Criterio que se mantiene al tocar las tools:** las descripciones explican qué significa cada métrica y sus límites (p. ej. la precisión del 1RM o los días registrados de una media semanal), pero no imponen ninguna escuela de programación del entrenamiento.
+- **Pendiente: ritmo de peso objetivo.** La fase del macrociclo (volumen, definición o mantenimiento) ya llega al modelo, pero no el ritmo que busca el usuario (p. ej. −0,5 kg/semana), que ayudaría a juzgar si la tendencia es buena.
 
 ---
 

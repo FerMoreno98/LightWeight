@@ -79,18 +79,18 @@ Decisiones y problemas conocidos que hemos dejado para más adelante. Cada entra
 ### Excepciones genéricas
 
 - **Qué pasa:** cualquier excepción que no sea `BusinessException` se responde como 500, incluidos los `ArgumentException` de los conversores de training. Es correcto si son fallos de programación, pero cualquiera que dependa de la entrada del usuario debería tener validador.
-- **Cuándo retomarla:** al revisar los logs de errores, cuando exista Serilog.
+- **Cuándo retomarla:** al revisar los logs de errores (Serilog ya los guarda en `logs/`).
 
 ## Infraestructura
 
 ### `LightWeight.slnx` vacío
 
 - **Qué pasa:** el archivo no incluye ningún proyecto, así que el `dotnet restore` del Dockerfile no restaura nada real y los tests se lanzan proyecto a proyecto.
-- **Cuándo retomarla:** cuando moleste al compilar o al montar CI.
+- **Cuándo retomarla:** cuando moleste al compilar. CI ya lo esquiva: compila `LightWeight.App` y lanza los tests proyecto a proyecto.
 
 ## Tests
 
 ### Cobertura de integración
 
-- **Qué pasa:** no hay tests de integración. `TrainingProjectionStore` solo se prueba con fakes, el front tiene un único spec y `App` no tiene proyecto de tests, así que `GlobalExceptionHandler` se ha verificado a mano.
+- **Qué pasa:** no hay tests de integración. `TrainingProjectionStore` solo se prueba con fakes, el front tiene tests unitarios pero ninguno de extremo a extremo, y `App` no tiene proyecto de tests, así que `GlobalExceptionHandler` se ha verificado a mano.
 - **Cuándo retomarla:** antes de desplegar, o cuando un fallo se escape a mano.

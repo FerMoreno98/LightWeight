@@ -1,10 +1,12 @@
 # LightWeight
 
-Aplicación para planificar y registrar entrenamientos de fuerza / culturismo, con la vista puesta en convertirse en una plataforma completa de seguimiento físico: entrenamiento, nutrición, métricas corporales, actividad diaria (NEAT) e integración con dispositivos.
+Aplicación para planificar y registrar entrenamientos de fuerza / culturismo, con la vista puesta en convertirse en una plataforma completa de seguimiento físico: entrenamiento, nutrición, métricas corporales, actividad diaria (NEAT) e integración con dispositivos. Los datos también se pueden consultar desde Claude, ChatGPT u otro cliente de IA a través de un servidor MCP.
 
 - **Backend:** .NET 10 · ASP.NET Core Minimal APIs · EF Core + PostgreSQL · FluentMigrator · FluentValidation
 - **Frontend:** Angular 22 (standalone components + signals) · Tailwind CSS 4 · Bun
 - **Arquitectura:** monolito modular con DDD y CQRS ligero (mediator propio)
+- **IA:** servidor MCP de solo lectura (`ModelContextProtocol.AspNetCore`) y estimación visual del % graso con la API de Anthropic (opcional)
+- **Despliegue:** Docker Compose + Caddy, con CI/CD en GitHub Actions
 
 ---
 
@@ -15,8 +17,12 @@ Aplicación para planificar y registrar entrenamientos de fuerza / culturismo, c
 - [Estructura del repositorio](#estructura-del-repositorio)
 - [Puesta en marcha](#puesta-en-marcha)
 - [Módulos](#módulos)
+- [Servidor MCP](#servidor-mcp)
+- [Fotos de progreso y % graso](#fotos-de-progreso-y--graso)
 - [Tests](#tests)
+- [CI/CD y producción](#cicd-y-producción)
 - [Convenciones](#convenciones)
+- [Ideas y features futuras](Doc/TODO.md)
 - [Deuda técnica](Doc/TechnicalDebt.md)
 
 ---
@@ -25,14 +31,15 @@ Aplicación para planificar y registrar entrenamientos de fuerza / culturismo, c
 
 | Módulo | Backend | Frontend | Descripción |
 |---|:-:|:-:|---|
-| **Auth** | ✅ | ✅ | Login sin contraseña por OTP al email, JWT + refresh token rotativo |
-| **UserProfile** | ✅ | — | Datos personales y fase de entrenamiento (volumen / definición / mantenimiento) |
-| **Training** | 🚧 | 🚧 | Programas, plantillas, sesiones y series; ciclos de planificación; publica cada sesión terminada para el dashboard |
-| **BodyMetrics** | ✅ | ✅ | Peso, perímetros y pliegues: registrar, corregir y borrar; publica eventos para el dashboard |
+| **Auth** | ✅ | ✅ | Login sin contraseña por OTP al email, JWT + refresh token rotativo. Acceso de clientes MCP con tokens personales (PAT) u OAuth 2.1 con PKCE |
+| **UserProfile** | ✅ | ✅ | Datos personales (nombre, sexo y fecha de nacimiento): onboarding tras el primer login y edición desde el perfil |
+| **Training** | 🚧 | 🚧 | Programas, plantillas, sesiones y series; ciclos de planificación con fase (volumen / definición / mantenimiento); asistente de onboarding; programas compartidos por enlace; ubicaciones de entrenamiento; superseries y técnicas avanzadas (drop set, cluster, myo-reps, rest-pause) con miniseries; publica cada sesión terminada para el dashboard |
+| **BodyMetrics** | ✅ | ✅ | Peso, perímetros, pliegues y % graso: registrar, corregir y borrar; publica eventos para el dashboard. Fotos de progreso cifradas de extremo a extremo, con comparador, y estimación visual del % graso con IA |
 | **Nutrition** | ✅ | ✅ | Totales diarios (kcal y macros) del diario de FatSecret; en el dashboard, pestaña Nutrición bajo el rendimiento de sesión y peso + kcal y proteína en Evolución |
 | **NEAT** | 🧩 | — | Actividad física fuera del entrenamiento |
 | **DeviceIntegration** | 🚧 | 🚧 | FatSecret hecho: conectar la cuenta (OAuth 1.0) desde el perfil, importar el historial y pasada nocturna a las 03:30; faltan básculas y wearables (AmazFit) |
-| **Dashboard** | 🚧 | 🚧 | Read model para gráficas a partir de eventos: evolución de medidas (pestaña "Evolución"), rendimiento de sesión y volumen en la home, y "Progreso" por ejercicio (1RM estimado, fatiga entre series por zona); falta el filtro por macrociclo |
+| **Dashboard** | 🚧 | 🚧 | Read model para gráficas a partir de eventos: evolución de medidas y % graso por fuente (pestaña "Evolución"); carga, RPE, recuperación y volumen en la home; y "Progreso" por ejercicio (estado de fuerza, 1RM estimado, fatiga entre series por zona) con filtros por macrociclo actual y ubicación. Falta elegir macrociclos pasados |
+| **MCP** | ✅ | ✅ | Servidor MCP de solo lectura en `/api/mcp`; los tokens y las apps conectadas se gestionan desde el perfil |
 
 ✅ funcional · 🚧 en desarrollo · 🧩 esqueleto de proyectos · 📝 solo diseño (`.md`)
 
@@ -70,11 +77,11 @@ Dependencias: `Api → Application → Domain`, `Infrastructure → Domain`. El 
 
 ### Arranque de la API
 
-`LightWeight.App/Program.cs` registra los módulos (`AddAuthModule`, `AddUserProfileModule`, `AddTrainingModule`), configura CORS y JWT y, al arrancar:
+`LightWeight.App/Program.cs` registra los módulos (`Add<Modulo>Module`) y el servidor MCP (`AddLightWeightMcp`), configura CORS, rate limiting y los tres esquemas de autenticación (JWT de la web, PAT y OAuth para MCP) y, al arrancar:
 
 1. Ejecuta las migraciones de todos los módulos (`RunModuleMigrationsAsync`).
 2. Carga los datos iniciales del módulo Training, como el catálogo de ejercicios (`SeedTrainingDataAsync`).
-3. Mapea los endpoints de cada módulo.
+3. Mapea los endpoints de cada módulo y `/api/mcp`.
 
 ### Frontend (`frontend/LightWeight/src/app`)
 
@@ -99,12 +106,16 @@ Modules/<Modulo>/
 ├── backend/LighWeight/
 │   ├── src/
 │   │   ├── App/LightWeight.App/   Host de la API (Program.cs, appsettings, extensiones de arranque)
+│   │   ├── App/LightWeight.Mcp/   Servidor MCP: tools y prompts que consultan los módulos por IMediator
 │   │   ├── Modules/               Un directorio por módulo (auth, training, user-profile, ...)
 │   │   └── shared/                Shared kernel
 │   └── Dockerfile
 ├── frontend/LightWeight/          Aplicación Angular (+ Dockerfile y nginx.conf)
-├── Doc/                           Diagramas (TrainingModuleDiagram.drawio)
+├── Doc/                           Diagramas, plan de fotos, ideas futuras y deuda técnica
+├── deploy/                        Caddyfile, script de despliegue y copias de seguridad (producción)
+├── .github/workflows/             CI (tests) y CD (imágenes y despliegue)
 ├── docker-compose.yaml            API + PostgreSQL + Mailpit + frontend (solo desarrollo)
+├── docker-compose.prod.yaml       Producción: Caddy + API + frontend + PostgreSQL
 └── .env.example                   Variables que necesita docker compose (copiar a .env)
 ```
 
@@ -115,7 +126,8 @@ Modules/<Modulo>/
 ### Requisitos
 
 - [.NET SDK 10](https://dotnet.microsoft.com/download)
-- [Bun](https://bun.sh) 1.3+ (gestor de paquetes del frontend)
+- [Bun](https://bun.sh) 1.4+ (gestor de paquetes del frontend)
+- [Node.js](https://nodejs.org) 24.15+ (ejecuta Angular CLI)
 - [Docker](https://www.docker.com/) (para PostgreSQL y Mailpit, o para levantarlo todo)
 
 La API siempre queda en `http://localhost:5196/api`, tanto con Docker como con `dotnet run`, que es la URL que usa el frontend (`frontend/LightWeight/src/Environments/Environment.ts`). No hace falta cambiar nada en Angular según cómo arranques la API.
@@ -158,6 +170,8 @@ Crea `backend/LighWeight/src/App/LightWeight.App/appsettings.Development.json`. 
     "Audience": "LightWeight",
     "AccessTokenExpirationMinutes": 15
   },
+  "Auth":  { "RefreshCookie": { "Secure": false } },
+  "OAuth": { "PublicBaseUrl": "http://localhost:5196", "FrontendBaseUrl": "http://localhost:4200" },
   "ConnectionStrings": {
     "defaultConnection": "Host=localhost;Port=5432;Username=<usuario>;Password=<contraseña>;Database=lightweight"
   }
@@ -185,6 +199,17 @@ bun run start                           # http://localhost:4200
 
 El login es sin contraseña: escribe cualquier email en http://localhost:4200 y recoge el código en Mailpit (http://localhost:8025). El usuario se crea automáticamente la primera vez.
 
+### Integraciones opcionales
+
+Sin sus claves la aplicación arranca igual y la función queda desactivada. Con Docker van en `.env` (ver `.env.example`); con `dotnet run`, en `appsettings.Development.json`:
+
+| Integración | Variables en `.env` | Sección en `appsettings` |
+|---|---|---|
+| FatSecret (diario de alimentación) | `FATSECRET_CONSUMER_KEY`, `FATSECRET_CONSUMER_SECRET`, `FATSECRET_TOKEN_ENCRYPTION_KEY` | `FatSecret` (`ConsumerKey`, `ConsumerSecret`, `TokenEncryptionKey`, `CallbackUrl`) |
+| Estimación de % graso con IA (Anthropic) | `BODYFAT_AI_API_KEY`; opcionales: `BODYFAT_AI_MODEL`, `BODYFAT_AI_MONTHLY_USER_QUOTA`, `BODYFAT_AI_MONTHLY_GLOBAL_QUOTA` | `BodyFatAi` (`ApiKey`, `Model`, `MonthlyUserQuota`, `MonthlyGlobalQuota`) |
+
+Las fotos cifradas se guardan en disco, en `PhotoStorage:RootPath` (con Docker, el volumen `api-photos`).
+
 ### Secretos y configuración
 
 - Ningún secreto se versiona. Los valores sensibles van en `appsettings.Development.json` (con `dotnet run`) o en `.env` (con Docker). Los dos están en `.gitignore`, y `appsettings.Development.json` también está excluido de la imagen Docker.
@@ -211,9 +236,48 @@ Cada módulo documenta su modelo de dominio, eventos, endpoints y reglas de nego
 En cada carpeta:
 
 - `<Modulo>.md`: descripción funcional (responsabilidad, agregados, eventos, endpoints).
-- `AGENTS.md`: invariantes y reglas no evidentes (también sirve de contexto para asistentes de IA).
+- `AGENTS.md`: invariantes y reglas no evidentes (también sirve de contexto para asistentes de IA). Lo tienen auth, user-profile, training, bodymetrics y dashboard. Las reglas generales del proyecto están en el [`AGENTS.md`](AGENTS.md) de la raíz.
 
-Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightWeight.<Modulo>.Api/<Modulo>Module.cs`. Salvo los de login, todos requieren `Authorization: Bearer <token>`, y el `UserId` se obtiene siempre del token. Puedes probarlos con `backend/LighWeight/src/App/LightWeight.App/LightWeight.App.http`.
+Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightWeight.<Modulo>.Api/<Modulo>Module.cs`. Salvo los de login, refresco de sesión y el protocolo OAuth, todos requieren `Authorization: Bearer <token>`, y el `UserId` se obtiene siempre del token. Puedes probarlos con `backend/LighWeight/src/App/LightWeight.App/LightWeight.App.http`.
+
+---
+
+## Servidor MCP
+
+`LightWeight.Mcp` expone los datos del usuario a clientes de IA (Claude, ChatGPT, Claude Code, MCP Inspector...) en `/api/mcp`, con Streamable HTTP y sin estado. Es **solo lectura**: ninguna tool modifica datos, y el usuario sale siempre del token, nunca de un parámetro.
+
+| Tool | Qué devuelve |
+|---|---|
+| `get_overview` | Resumen reciente: ciclo activo, peso, % graso, nutrición, carga y ejercicios destacados. Es el punto de partida |
+| `get_training_cycles` | Macrociclos con sus mesociclos, fase, lesiones y comentarios |
+| `get_training_program` | Programa actual, con sus plantillas, sesiones y series planificadas por músculo |
+| `get_template_detail` | Detalle de una plantilla planificada |
+| `get_training_load` | Sesiones con carga, RPE, bienestar y nutrición, y volumen semanal por músculo |
+| `get_strength_progress` | Ejercicios con 1RM estimado y tendencia |
+| `get_exercise_detail` | Progresión, fatiga y últimas sesiones de un ejercicio |
+| `get_body_composition` | Peso semanal, perímetros, pliegues y % graso |
+| `get_nutrition_history` | Medias semanales de calorías y proteína |
+
+También ofrece dos prompts opcionales: `analyze_plateau` (estancamiento en un ejercicio) y `review_phase_progress` (progreso en la fase actual).
+
+Hay dos formas de conectarse, las dos con el permiso `mcp:read`:
+
+- **OAuth 2.1** (Claude.ai, ChatGPT...): añade `https://<dominio>/api/mcp` como conector y acepta la pantalla de consentimiento. El cliente se registra solo.
+- **Token personal (PAT)**: créalo en el perfil y envíalo como `Authorization: Bearer lw_pat_...`. Por ejemplo, en Claude Code:
+
+```bash
+claude mcp add --transport http lightweight http://localhost:5196/api/mcp --header "Authorization: Bearer <token>"
+```
+
+Los tokens y las apps conectadas se revocan desde el perfil. El límite es de 120 peticiones por minuto e IP.
+
+---
+
+## Fotos de progreso y % graso
+
+- **Fotos cifradas de extremo a extremo.** El navegador las cifra con una contraseña de fotos distinta del login. El servidor solo guarda datos cifrados y metadatos (fecha, pose y tamaño). **No hay recuperación:** si se olvida la contraseña, solo se pueden borrar las fotos y empezar de nuevo. Diseño completo en [`Doc/ProgressPhotos.md`](Doc/ProgressPhotos.md).
+- **% graso con su fuente.** Se puede registrar a mano, por bioimpedancia, DEXA o estimación con IA. El dashboard añade el calculado con los pliegues (Yuhasz) y dibuja cada fuente por separado.
+- **Estimación con IA.** Es opcional y pide consentimiento cada vez. Es la única excepción al cifrado: el navegador envía una copia descifrada y reducida de las fotos elegidas, que pasa por la API hasta Anthropic. LightWeight no la guarda ni la registra en los logs. Por defecto hay 2 estimaciones al mes por usuario y 200 en total.
 
 ---
 
@@ -234,6 +298,15 @@ Frontend (Vitest):
 ```bash
 cd frontend/LightWeight && bun run test
 ```
+
+---
+
+## CI/CD y producción
+
+- **CI** (`ci.yml`): en cada push a `main` y en cada PR compila la API y ejecuta los tests de backend y frontend, además del build de producción de Angular.
+- **CD** (`cd.yml`): cuando CI pasa en `main`, publica las imágenes en `ghcr.io` y despliega por SSH con `deploy/deploy.sh`. Para volver a una versión anterior se lanza a mano con el SHA del commit.
+- **Producción** (`docker-compose.prod.yaml`): solo Caddy es accesible desde internet. Gestiona HTTPS, las cabeceras de seguridad (CSP incluida) y el proxy a la API y a la web. Las variables necesarias están en `.env.example`.
+- **Copias de seguridad:** `deploy/backup.sh` hace una copia diaria cifrada y la sube fuera del servidor.
 
 ---
 

@@ -51,9 +51,9 @@ This module handles strength and bodybuilding training planning and logging. It 
 - **DB table**: `training_Locations` (partial unique index `Ux_TrainingLocation_ActiveNamePerUser` on `(UserId, lower(Name))` where `IsDeleted = false`)
 
 ### `Set` (Entity, child of `TrainingSession`)
-- **Properties**: `ExerciseId` (the exercise actually performed), `TemplateSetId?`, `Repetitions`, `Weight`, `RPE` (1-10), `IsBodyWeight`, `AdvanceTrainingTechniques`, `SuperSetGroupId?`
+- **Properties**: `ExerciseId` (the exercise actually performed), `TemplateSetId?`, `ParentSetId?` (mini-set of a main set), `Repetitions`, `Weight`, `RPE` (1-10), `IsBodyWeight`, `AdvanceTrainingTechniques`, `SuperSetGroupId?`
 - Real sets are not tied to the plan: with `TemplateSetId` they cover a planned set (with the planned exercise or a substitute), without it they are extra sets. Technique and superset are copied from the planned set
-- **DB table**: `training_Sets` (FK → TrainingSession cascade, FK → Exercise, FK → TemplateSet restrict; technique stored as `AdvanceTrainingTechniques_IsDropSet/IsCluster/IsMyoRep`)
+- **DB table**: `training_Sets` (FK → TrainingSession cascade, FK → Exercise, FK → TemplateSet restrict; FK → Set (parent) cascade; technique stored as `AdvanceTrainingTechniques_IsDropSet/IsCluster/IsMyoRep/IsRestPause`)
 
 ### `Program` (AggregateRoot)
 - **Properties**: `UserId`, `Name`, `Periodization`, `AimMuscleGroups` (List\<MuscleGroups\>), `ShareToken?`, `CopiedFromProgramId?`, `CopiedFromUserId?`
@@ -110,7 +110,12 @@ This module handles strength and bodybuilding training planning and logging. It 
 - **Supersets are modeled via `SuperSetGroupId`**: There is no `IsSuperSet` boolean. Sets sharing the same `SuperSetGroupId` belong to the same superset (pairs, triplets...). They are performed alternating their exercises round by round (round r = the r-th set of each exercise).
   - **Planned**: only `TemplateSession.CreateSuperSet(setIds)` / `RemoveSuperSet(groupId)` change them (clients cannot send a group id when creating or updating a set). A planned superset needs at least two different exercises and is dissolved when it is left with one (also when deleting sets). `Duplicate` gives the copies new group ids.
   - **Real**: the client sends the group each set was performed in (planned, improvised in the session or none) and `TrainingSession.AssignSuperSet` regroups recorded sets. No minimum of exercises is enforced, because sets are recorded one by one.
-- **At most one advanced technique per set**: `AdvanceTrainingTechniques` enforces that only one of `IsDropSet`, `IsCluster`, or `IsMyoRep` can be `true`. Attempting to create with more than one active throws `AdvanceTrainingTechniquesExceptions`.
+- **At most one advanced technique per set**: `AdvanceTrainingTechniques` enforces that only one of `IsDropSet`, `IsCluster`, `IsMyoRep` or `IsRestPause` can be `true`. Attempting to create with more than one active throws `AdvanceTrainingTechniquesExceptions`.
+- **Mini-sets**: a performed drop set, myo-rep or rest-pause set (`SupportsMiniSets`) can have any number of mini-sets, registered through `RegisterSet` with `parentSetId`. Clusters are recorded as a single set.
+  - They are always taken to failure (RPE 10, whatever the client sends) and inherit exercise, technique, superset and planned set from their parent. A mini-set cannot have mini-sets.
+  - Changing the exercise or the superset of the main set changes its mini-sets, and removing it removes them. "A planned set is covered once" only counts main sets.
+  - They are not planned: a `TemplateSet` only has the technique.
+  - In `training.session.finished.v1` each one is an ordinary set right after its parent, without any mark: the Dashboard counts it as one more set.
 - **Template vs. real sessions**: `TrainingTemplate`, `TemplateSession`, and `TemplateSet` are planning aggregates and never reference real session IDs. Real `TrainingSession` and its `Set` are created independently, possibly copying structure from a template.
 - **Sessions and planned sets are sorted by `Order`, never by id**: `TrainingTemplate.AddSessionTemplate` and `TemplateSession.AddSet` assign max + 1 (deleted items included, so an order is never reused) and the public collections return them sorted. Version 7 guids created in the same millisecond (duplicating, copying a program, several series at once) do not sort in creation order. The sets of a session can be reordered with `TemplateSession.ReorderSets`; sessions and templates cannot be reordered yet.
 - **Templates use soft delete**: `TrainingTemplate`, `TemplateSession` and `TemplateSet` are never physically deleted. `Microcycle.TrainingTemplateId`, `TrainingSession.TemplateSessionId` and `Set.TemplateSetId` point to these inner entities of the `Program` aggregate, so a hard delete would leave dangling references in the training history.
@@ -142,7 +147,7 @@ This module handles strength and bodybuilding training planning and logging. It 
 | `training_Microcycles` | `Id` (guid PK), `MesocycleId`, `UserId`, `TrainingTemplateId`, `WeekNumber`, `StartedAt`, `FinishedAt?` | `MesocycleId` → Mesocycles (cascade), `TrainingTemplateId` → TrainingTemplates |
 | `training_TrainingSessions` | `Id` (guid PK), `MicrocycleId`, `UserId`, `TemplateSessionId?`, `LocationId?`, `Name` (200), `StartAt`, `FinishedAt?`, `Duration` (interval), `Comments?`, `MotivationLevel`, `SleepLevel`, `DOMSLevel` | `MicrocycleId` → Microcycles (cascade), `TemplateSessionId` → TemplateSessions, `LocationId` → Locations |
 | `training_Locations` | `Id` (guid PK), `UserId`, `Name` (100), `IsDeleted` (bool, default false), `DeletedAt?` | — |
-| `training_Sets` | `Id` (guid PK), `TrainingSessionId`, `ExerciseId`, `TemplateSetId?`, `Repetitions`, `IsBodyWeight`, `Weight` (decimal 8,2), `RPE` (decimal 3,1), `SuperSetGroupId?`, `AdvanceTrainingTechniques_IsDropSet/IsCluster/IsMyoRep` | `TrainingSessionId` → TrainingSessions (cascade), `ExerciseId` → Exercises, `TemplateSetId` → TemplateSets |
+| `training_Sets` | `Id` (guid PK), `TrainingSessionId`, `ExerciseId`, `TemplateSetId?`, `Repetitions`, `IsBodyWeight`, `Weight` (decimal 8,2), `RPE` (decimal 3,1), `SuperSetGroupId?`, `ParentSetId?`, `AdvanceTrainingTechniques_IsDropSet/IsCluster/IsMyoRep/IsRestPause` | `TrainingSessionId` → TrainingSessions (cascade), `ExerciseId` → Exercises, `TemplateSetId` → TemplateSets, `ParentSetId` → Sets (cascade) |
 | `training_Programs` | `Id` (guid PK), `UserId`, `Name` (200), `Periodization` (varchar 20), `AimMuscleGroups` (jsonb), `ShareToken?` (varchar 12, partial unique index `Ux_Program_ShareToken`), `CopiedFromProgramId?`, `CopiedFromUserId?` | — |
 | `training_UserNames` | `UserId` (guid PK), `Name` (200) — projection of userprofile | — |
 | `training_TrainingTemplates` | `Id` (guid PK), `ProgramId`, `TrainingDistribution` (varchar 20), `VolumeLandmark`, `DurationInDays`, `Order`, `IsDeleted` (bool, default false), `DeletedAt?` | `ProgramId` → Programs (cascade) |
@@ -160,12 +165,12 @@ This module handles strength and bodybuilding training planning and logging. It 
 ```
 training/
 ├── LightWeight.Training.Domain/
-│   ├── Aggregates/      # Macrocycle, TrainingSession, Program, Exercise
+│   ├── Aggregates/      # Macrocycle, TrainingSession, TrainingLocation, Program, Exercise
 │   ├── Entities/        # Mesocycle, Microcycle, Set, TrainingTemplate, TemplateSession, TemplateSet
 │   ├── Enum/            # MuscleGroups, Laterality, Periodization, TrainingDistribution, TrainingStage, VolumeLandmarks
-│   ├── Events/          # TrainingSessionFinishedDomainEvent
+│   ├── Events/          # TrainingSessionFinishedDomainEvent, TrainingLocationRenamedDomainEvent
 │   ├── Exceptions/
-│   ├── Repositories/    # IMacrocycleRepository, ITrainingSessionRepository, IProgramRepository, IExerciseRepository
+│   ├── Repositories/    # IMacrocycleRepository, ITrainingSessionRepository, ITrainingLocationRepository, IProgramRepository, IExerciseRepository
 │   ├── Uow/             # ITrainingUnitOfWork
 │   └── ValueObjects/    # AdvanceTrainingTechniques, RepetitionRange
 ├── LightWeight.Training.Application/
@@ -187,16 +192,16 @@ training/
 ## 6. Dependencies
 
 - **Depends on**: `LightWeight.Shared` (AggregateRoot, Entity, ValueObject, IDomainEvent, ICommand, IQuery, IMediator, etc.)
-- **Depended by**: Dashboard (through integration events only)
-- **Integration events it publishes**: `training.session.finished.v1`
+- **Depended by**: Dashboard (through integration events only) and the MCP server (`App/LightWeight.Mcp`, which sends its cycle and program queries through the mediator)
+- **Integration events it publishes**: `training.session.finished.v1`, `training.location.renamed.v1`
 - **Integration events it listens to**: `dashboard.rebuild.requested.v1` (republishes the finished sessions of the user), `userprofile.profile.recorded.v1` (projects the user name)
 
 ## 7. Current state
 
-**Done:** planning (programs, templates, sessions, sets, supersets, soft delete), sharing programs by link and copying them, sequential cycles with the current week in the home, real session registration (focus mode, substitutions, extra sets, supersets, automatic week close, discard), `training.session.finished.v1` for the Dashboard and the answer to its rebuild, API, unit tests.
+**Done:** planning (programs, templates, sessions, sets, supersets, soft delete), sharing programs by link and copying them, sequential cycles with the current week in the home, real session registration (focus mode, substitutions, extra sets, supersets, automatic week close, discard, mini-sets), training locations, onboarding assistant, `training.session.finished.v1` for the Dashboard and the answer to its rebuild, API, unit tests.
 
 **Pending:**
-- Cycle events (macro/mesocycle started and finished) for the Dashboard filter by macrocycle.
+- Cycle events (macro/mesocycle started and finished) so the Dashboard can filter by past cycles (the active macrocycle already works).
 - Searching users and copying their programs without a link.
 
 ## 8. Things NOT to do in this module

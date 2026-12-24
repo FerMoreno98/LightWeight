@@ -6,6 +6,8 @@ Plan acordado el 24-11-2026. Implementado en la rama `photos/gemini`. Opciones d
 
 Subir fotos del cuerpo con su fecha y compararlas a lo largo del tiempo. **Solo el dueño puede verlas**: ni el servidor ni el administrador (aunque entre por SSH, abra la base de datos o las copias de seguridad).
 
+**Excepción posterior (23-12-2026):** la estimación de % graso con IA. Es opcional y, con consentimiento en cada uso, el navegador envía una copia descifrada y reducida de las fotos elegidas, que pasa por la API hasta Anthropic sin guardarse. Las fotos almacenadas siguen cifradas.
+
 ## Decisiones
 
 | Tema | Decisión |
