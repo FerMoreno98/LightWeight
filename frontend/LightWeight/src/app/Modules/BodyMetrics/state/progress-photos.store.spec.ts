@@ -38,6 +38,9 @@ describe('ProgressPhotosStore', () => {
     let backend: HttpTestingController;
     let keyStore: FakePhotoKeyStore;
 
+    /** The request comes after encrypting, that takes longer on a busy machine: waits for it, not a fixed time */
+    const nextRequest = (url: string) => vi.waitFor(() => backend.expectOne(url), { timeout: 4000, interval: 5 });
+
     beforeEach(() => {
         keyStore = new FakePhotoKeyStore();
         TestBed.configureTestingModule({
@@ -90,8 +93,7 @@ describe('ProgressPhotosStore', () => {
 
         // First attempt: server fails -> local key must be rolled back
         const failedPromise = store.createVault('mi-password-123');
-        await new Promise((r) => setTimeout(r, 20));
-        backend.expectOne(vaultUrl).flush(null, { status: 500, statusText: 'Error' });
+        (await nextRequest(vaultUrl)).flush(null, { status: 500, statusText: 'Error' });
         expect(await failedPromise).toBe(false);
         expect(store.status()).toBe('no-vault');
         expect(keyStore.record).toBeNull();
@@ -99,8 +101,7 @@ describe('ProgressPhotosStore', () => {
 
         // Second attempt: server succeeds -> unlocked
         const okPromise = store.createVault('mi-password-123');
-        await new Promise((r) => setTimeout(r, 20));
-        const req = backend.expectOne(vaultUrl);
+        const req = await nextRequest(vaultUrl);
         expect(req.request.method).toBe('POST');
         req.flush({ id: 'vault-1' });
 
@@ -116,8 +117,7 @@ describe('ProgressPhotosStore', () => {
 
         const initUnlocked = store.init(true);
         backend.expectOne(vaultUrl).flush(serverVault);
-        await new Promise((r) => setTimeout(r, 10));
-        backend.expectOne(firstPageUrl).flush(emptyHistory);
+        (await nextRequest(firstPageUrl)).flush(emptyHistory);
         await initUnlocked;
         expect(store.status()).toBe('unlocked');
         expect(store.galleryLoaded()).toBe(true);
@@ -136,8 +136,7 @@ describe('ProgressPhotosStore', () => {
 
         // Correct password unlocks and fetches first gallery page
         const unlockPromise = store.unlock('clave-valida');
-        await new Promise((r) => setTimeout(r, 30));
-        backend.expectOne(firstPageUrl).flush(emptyHistory);
+        (await nextRequest(firstPageUrl)).flush(emptyHistory);
         expect(await unlockPromise).toBe(true);
         expect(store.status()).toBe('unlocked');
     });
@@ -148,8 +147,7 @@ describe('ProgressPhotosStore', () => {
 
         const initPromise = store.init(true);
         backend.expectOne(vaultUrl).flush(serverVault);
-        await new Promise((r) => setTimeout(r, 10));
-        backend.expectOne(firstPageUrl).flush(emptyHistory);
+        (await nextRequest(firstPageUrl)).flush(emptyHistory);
         await initPromise;
 
         // Wrong current password never sends PUT
@@ -158,8 +156,7 @@ describe('ProgressPhotosStore', () => {
 
         // Valid change sends PUT
         const changePromise = store.changePassword('clave-actual', 'nueva-clave-123');
-        await new Promise((r) => setTimeout(r, 30));
-        const putReq = backend.expectOne(vaultUrl);
+        const putReq = await nextRequest(vaultUrl);
         expect(putReq.request.method).toBe('PUT');
         putReq.flush(null, { status: 204, statusText: 'No Content' });
         expect(await changePromise).toBe(true);
@@ -184,22 +181,19 @@ describe('ProgressPhotosStore', () => {
         const uploadPromise = store.uploadCheckIn('2026-12-08', { front: frontFile, back: backFile });
 
         // First pose: front
-        await new Promise((r) => setTimeout(r, 20));
-        const req1 = backend.expectOne(photosUrl);
+        const req1 = await nextRequest(photosUrl);
         expect(req1.request.method).toBe('POST');
         expect((req1.request.body as FormData).get('pose')).toBe('front');
         req1.flush({ id: 'photo-front' });
 
         // Second pose: back
-        await new Promise((r) => setTimeout(r, 20));
-        const req2 = backend.expectOne(photosUrl);
+        const req2 = await nextRequest(photosUrl);
         expect(req2.request.method).toBe('POST');
         expect((req2.request.body as FormData).get('pose')).toBe('back');
         req2.flush({ id: 'photo-back' });
 
         // Reload history after uploads
-        await new Promise((r) => setTimeout(r, 20));
-        backend.expectOne(firstPageUrl).flush({
+        (await nextRequest(firstPageUrl)).flush({
             sessions: [
                 {
                     date: '2026-12-08',
@@ -244,8 +238,7 @@ describe('ProgressPhotosStore', () => {
         // Delete photo revokes its cached object URL and reloads history
         const delPromise = store.deletePhoto('p-1');
         backend.expectOne(`${photosUrl}/p-1`).flush(null, { status: 204, statusText: 'No Content' });
-        await new Promise((r) => setTimeout(r, 10));
-        backend.expectOne(firstPageUrl).flush(emptyHistory);
+        (await nextRequest(firstPageUrl)).flush(emptyHistory);
         expect(await delPromise).toBe(true);
 
         expect(revokeSpy).toHaveBeenCalledWith('blob:test-1');
