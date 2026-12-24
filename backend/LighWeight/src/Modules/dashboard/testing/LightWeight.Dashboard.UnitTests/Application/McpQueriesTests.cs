@@ -433,7 +433,7 @@ public class McpQueriesTests
         var bodyStore = new InMemoryBodyMetricsProjectionStore();
         AddWeight(bodyStore, userId, new DateTime(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc), 80m);
 
-        var handler = new GetMcpNutritionHistoryQueryHandler(nutrition, bodyStore, FixedClock(Now));
+        var handler = new GetMcpNutritionHistoryQueryHandler(nutrition, bodyStore, new InMemoryActivityProjectionStore(), FixedClock(Now));
 
         McpNutritionHistoryResponse response = await handler.HandleAsync(new GetMcpNutritionHistoryQuery(userId, Weeks: 2));
 
@@ -449,5 +449,24 @@ public class McpQueriesTests
         Assert.Equal(new DateOnly(2026, 11, 16), response.Weeks[1].WeekStart);
         Assert.Null(response.Weeks[1].WeeklyWeightKg);
         Assert.Equal(2m, response.Weeks[1].ProteinPerKg);
+    }
+
+    [Fact]
+    public async Task NutritionHistory_CarriesTheWeeksOfActivityApart()
+    {
+        Guid userId = Guid.CreateVersion7();
+        var activity = new InMemoryActivityProjectionStore();
+        activity.Add(userId, new DateOnly(2026, 10, 20), 1, 600);  // outside the window
+        activity.Add(userId, new DateOnly(2026, 11, 10), 4, 40);
+        activity.Add(userId, new DateOnly(2026, 11, 12), 1, 600);
+
+        // Without diary: the activity does not depend on it, nor changes the eaten kcal
+        var handler = new GetMcpNutritionHistoryQueryHandler(
+            new InMemoryNutritionProjectionStore(), new InMemoryBodyMetricsProjectionStore(), activity, FixedClock(Now));
+
+        McpNutritionHistoryResponse response = await handler.HandleAsync(new GetMcpNutritionHistoryQuery(userId, Weeks: 2));
+
+        Assert.Empty(response.Weeks);
+        Assert.Equal(new McpActivityWeek(new DateOnly(2026, 11, 9), 760, 5, 2), Assert.Single(response.ActivityWeeks));
     }
 }

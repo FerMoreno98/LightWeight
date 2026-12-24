@@ -1,6 +1,8 @@
 using LightWeight.Dashboard.Application.Calculations;
+using LightWeight.Dashboard.Application.Calculations.Neat;
 using LightWeight.Dashboard.Application.Calculations.Nutrition;
 using LightWeight.Dashboard.Application.Projections.BodyMetrics;
+using LightWeight.Dashboard.Application.Projections.Neat;
 using LightWeight.Dashboard.Application.Projections.Nutrition;
 using LightWeight.shared.Mediator;
 using LightWeight.shared.Types;
@@ -14,17 +16,20 @@ public sealed class GetMcpNutritionHistoryQueryHandler : IQueryHandler<GetMcpNut
 
     private readonly INutritionProjectionStore _nutrition;
     private readonly IBodyMetricsProjectionStore _bodyMetrics;
+    private readonly IActivityProjectionStore _activity;
     private readonly IClock _clock;
 
     public GetMcpNutritionHistoryQueryHandler
     (
         INutritionProjectionStore nutrition,
         IBodyMetricsProjectionStore bodyMetrics,
+        IActivityProjectionStore activity,
         IClock clock
     )
     {
         _nutrition = nutrition;
         _bodyMetrics = bodyMetrics;
+        _activity = activity;
         _clock = clock;
     }
 
@@ -55,12 +60,18 @@ public sealed class GetMcpNutritionHistoryQueryHandler : IQueryHandler<GetMcpNut
             ))
             .ToList();
 
+        List<McpActivityWeek> activityWeeks = ActivityCalculations.Weeks(await _activity.GetOfAUserAsync(query.UserId, ct))
+            .Where(w => w.WeekStart >= cutoffWeekStart)
+            .Select(w => new McpActivityWeek(w.WeekStart, w.Calories, w.Times, w.ActiveDays))
+            .ToList();
+
         return new McpNutritionHistoryResponse
         (
             weeks,
             NutritionCalculations.AverageCalories(days),
             NutritionCalculations.RecentCalories(days, today),
-            nutritionWeeks
+            nutritionWeeks,
+            activityWeeks
         );
     }
 }

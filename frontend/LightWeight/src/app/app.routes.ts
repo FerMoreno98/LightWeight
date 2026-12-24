@@ -42,6 +42,11 @@ export const routes: Routes =
         loadChildren: () => import ('../app/Modules/Dashboard/Dashboard.Routes').then(m=>m.DashboardRoutes)
     },
     {
+        path: 'activity',
+        canActivate: [profileCompletedGuard],
+        loadChildren: () => import ('../app/Modules/Neat/Neat.Routes').then(m=>m.NeatRoutes)
+    },
+    {
         path: 'home',
         canActivate: [profileCompletedGuard],
         loadChildren: () => import ('../app/Modules/Home/Home.Routes').then(m=>m.homeRoutes)

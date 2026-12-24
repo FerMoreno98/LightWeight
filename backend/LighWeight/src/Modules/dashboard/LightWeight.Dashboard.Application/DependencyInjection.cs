@@ -4,6 +4,10 @@ using LightWeight.Dashboard.Application.Projectors.BodyMetrics;
 using LightWeight.Dashboard.Application.Projectors.Nutrition;
 using LightWeight.Dashboard.Application.Queries.Nutrition.GetNutritionEvolution;
 using LightWeight.shared.Contracts.Nutrition;
+using LightWeight.shared.Contracts.Neat;
+using LightWeight.Dashboard.Application.Calculations.Neat;
+using LightWeight.Dashboard.Application.Projectors.Neat;
+using LightWeight.Dashboard.Application.Queries.Neat.GetActivityEvolution;
 using LightWeight.Dashboard.Application.Projectors.Training;
 using LightWeight.Dashboard.Application.Projectors.UserProfile;
 using LightWeight.Dashboard.Application.Calculations.Training;
@@ -80,6 +84,11 @@ public static class DependencyInjection
         services.AddScoped<IIntegrationEventHandler<DiaryDayRecordedIntegrationEvent>, NutritionDayProjector>();
         services.AddScoped<IIntegrationEventHandler<DiaryDayDeletedIntegrationEvent>, NutritionDayProjector>();
         services.AddScoped<IQueryHandler<GetNutritionEvolutionQuery, NutritionEvolutionResponse>, GetNutritionEvolutionQueryHandler>();
+
+        // Neat: the activities outside training
+        services.AddScoped<IIntegrationEventHandler<ActivityRecordedIntegrationEvent>, ActivityProjector>();
+        services.AddScoped<IIntegrationEventHandler<ActivityDeletedIntegrationEvent>, ActivityProjector>();
+        services.AddScoped<IQueryHandler<GetActivityEvolutionQuery, List<ActivityWeek>>, GetActivityEvolutionQueryHandler>();
 
         // MCP: bounded read queries for AI clients
         services.AddScoped<IQueryHandler<GetMcpOverviewQuery, McpOverviewResponse>, GetMcpOverviewQueryHandler>();

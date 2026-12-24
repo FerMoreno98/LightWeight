@@ -73,6 +73,16 @@ public static class EventNames
         public const string DayDeleted = "nutrition.day.deleted.v1";
     }
 
+    /// <summary>Events emitted by the <b>neat</b> module.</summary>
+    public static class Neat
+    {
+        /// <summary><c>neat.activity.recorded.v1</c> (logged, its times changed, corrected or republished on a rebuild)</summary>
+        public const string ActivityRecorded = "neat.activity.recorded.v1";
+
+        /// <summary><c>neat.activity.deleted.v1</c></summary>
+        public const string ActivityDeleted = "neat.activity.deleted.v1";
+    }
+
     /// <summary>Events emitted by the <b>deviceintegration</b> module.</summary>
     public static class DeviceIntegration
     {

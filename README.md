@@ -36,7 +36,7 @@ Aplicación para planificar y registrar entrenamientos de fuerza / culturismo, c
 | **Training** | 🚧 | 🚧 | Programas, plantillas, sesiones y series; ciclos de planificación con fase (volumen / definición / mantenimiento); asistente de onboarding; programas compartidos por enlace; ubicaciones de entrenamiento; superseries y técnicas avanzadas (drop set, cluster, myo-reps, rest-pause) con miniseries; publica cada sesión terminada para el dashboard |
 | **BodyMetrics** | ✅ | ✅ | Peso, perímetros, pliegues y % graso: registrar, corregir y borrar; publica eventos para el dashboard. Fotos de progreso cifradas de extremo a extremo, con comparador, y estimación visual del % graso con IA |
 | **Nutrition** | ✅ | ✅ | Totales diarios (kcal y macros) del diario de FatSecret; en el dashboard, pestaña Nutrición bajo el rendimiento de sesión y peso + kcal y proteína en Evolución |
-| **NEAT** | 🧩 | — | Actividad física fuera del entrenamiento |
+| **NEAT** | ✅ | ✅ | Actividad fuera del entrenamiento: plantillas con kcal aproximadas que se apuntan con un toque (+1) desde la home, historial corregible y kcal por semana en Evolución |
 | **DeviceIntegration** | 🚧 | 🚧 | FatSecret hecho: conectar la cuenta (OAuth 1.0) desde el perfil, importar el historial y pasada nocturna a las 03:30; faltan básculas y wearables (AmazFit) |
 | **Dashboard** | 🚧 | 🚧 | Read model para gráficas a partir de eventos: evolución de medidas y % graso por fuente (pestaña "Evolución"); carga, RPE, recuperación y volumen en la home; y "Progreso" por ejercicio (estado de fuerza, 1RM estimado, fatiga entre series por zona) con filtros por macrociclo actual y ubicación. Falta elegir macrociclos pasados |
 | **MCP** | ✅ | ✅ | Servidor MCP de solo lectura en `/api/mcp`; los tokens y las apps conectadas se gestionan desde el perfil |
@@ -236,7 +236,7 @@ Cada módulo documenta su modelo de dominio, eventos, endpoints y reglas de nego
 En cada carpeta:
 
 - `<Modulo>.md`: descripción funcional (responsabilidad, agregados, eventos, endpoints).
-- `AGENTS.md`: invariantes y reglas no evidentes (también sirve de contexto para asistentes de IA). Lo tienen auth, user-profile, training, bodymetrics y dashboard. Las reglas generales del proyecto están en el [`AGENTS.md`](AGENTS.md) de la raíz.
+- `AGENTS.md`: invariantes y reglas no evidentes (también sirve de contexto para asistentes de IA). Lo tienen auth, user-profile, training, bodymetrics, neat y dashboard. Las reglas generales del proyecto están en el [`AGENTS.md`](AGENTS.md) de la raíz.
 
 Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightWeight.<Modulo>.Api/<Modulo>Module.cs`. Salvo los de login, refresco de sesión y el protocolo OAuth, todos requieren `Authorization: Bearer <token>`, y el `UserId` se obtiene siempre del token. Puedes probarlos con `backend/LighWeight/src/App/LightWeight.App/LightWeight.App.http`.
 
@@ -256,7 +256,7 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 | `get_strength_progress` | Ejercicios con 1RM estimado y tendencia |
 | `get_exercise_detail` | Progresión, fatiga y últimas sesiones de un ejercicio |
 | `get_body_composition` | Peso semanal, perímetros, pliegues y % graso |
-| `get_nutrition_history` | Medias semanales de calorías y proteína |
+| `get_nutrition_history` | Medias semanales de calorías y proteína, y actividad semanal fuera del entrenamiento |
 
 También ofrece dos prompts opcionales: `analyze_plateau` (estancamiento en un ejercicio) y `review_phase_progress` (progreso en la fase actual).
 

@@ -118,6 +118,19 @@ export interface NutritionEvolution {
     weeks: NutritionWeek[];
 }
 
+// ---------------------------------------------------------------- Activity
+
+/** Activities logged outside training in a week (Monday to Sunday). A week without any is not in the list */
+export interface ActivityWeek {
+    /** Monday, YYYY-MM-DD */
+    weekStart: string;
+    /** Approximate kcal of the whole week */
+    calories: number;
+    times: number;
+    /** Days with some activity (1-7) */
+    activeDays: number;
+}
+
 export type RepZone = 'Strength' | 'Hypertrophy' | 'Endurance';
 
 /** An exercise of the user, for the list of Progreso */
@@ -236,6 +249,11 @@ export class DashboardApiService {
     /** Week by week of the FatSecret diary */
     GetNutritionEvolution(): Observable<NutritionEvolution> {
         return this.http.get<NutritionEvolution>(`${this.baseUrl}/nutrition/weekly`);
+    }
+
+    /** Week by week of the activities logged outside training */
+    GetActivityEvolution(): Observable<ActivityWeek[]> {
+        return this.http.get<ActivityWeek[]>(`${this.baseUrl}/activity/weekly`);
     }
 
     /** Empties the projections of the user and fills them again from the source modules */

@@ -1,6 +1,8 @@
 namespace LightWeight.Dashboard.Api;
 
 using LightWeight.Dashboard.Application.Queries.Nutrition.GetNutritionEvolution;
+using LightWeight.Dashboard.Application.Calculations.Neat;
+using LightWeight.Dashboard.Application.Queries.Neat.GetActivityEvolution;
 using System.Security.Claims;
 using LightWeight.Dashboard.Application.Commands.RebuildProjections;
 using LightWeight.Dashboard.Application.Queries.BodyMetrics.GetBodyFatEvolution;
@@ -43,6 +45,9 @@ public static class DashboardModule
         // Nutrition: week by week of the FatSecret diary (Evolución). Per session it comes inside /training/sessions
         group.MapGet("/nutrition/weekly", GetNutritionEvolution);
 
+        // Neat: kcal and times of the logged activities, week by week (Evolución)
+        group.MapGet("/activity/weekly", GetActivityEvolution);
+
         return app;
     }
 
@@ -66,6 +71,15 @@ public static class DashboardModule
         var evolution = await mediator.QueryAsync<GetNutritionEvolutionQuery, NutritionEvolutionResponse>(
             new GetNutritionEvolutionQuery(UserId(httpContext)), ct);
         return TypedResults.Ok(evolution);
+    }
+
+    // ---------------------------------------------------------------- Neat
+
+    private static async Task<IResult> GetActivityEvolution(IMediator mediator, HttpContext httpContext, CancellationToken ct)
+    {
+        var weeks = await mediator.QueryAsync<GetActivityEvolutionQuery, List<ActivityWeek>>(
+            new GetActivityEvolutionQuery(UserId(httpContext)), ct);
+        return TypedResults.Ok(weeks);
     }
 
     // ---------------------------------------------------------------- BodyMetrics

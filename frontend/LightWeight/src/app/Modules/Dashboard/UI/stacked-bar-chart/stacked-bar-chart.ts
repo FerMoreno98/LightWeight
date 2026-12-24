@@ -25,6 +25,8 @@ export class StackedBarChart {
     series = input.required<ChartSeries[]>();
     unit = input.required<string>();
     ariaLabel = input.required<string>();
+    /** Unit next to each number of the Y axis; empty when they are long (1.500) and the title already says it */
+    axisUnit = input<string | undefined>(undefined);
 
     data = computed<ChartData<'bar', ChartPoint[]>>(() => {
         const series = this.series();
@@ -57,14 +59,17 @@ export class StackedBarChart {
             showLegend: series.length > 1,
         }) as ChartOptions<'bar'>;
         options.scales!['x']!.stacked = true;
-        Object.assign(options.scales!['y']!, { stacked: true, beginAtZero: true });
+        const y = options.scales!['y']!;
+        const axisUnit = this.axisUnit() ?? unit;
+        Object.assign(y, { stacked: true, beginAtZero: true, ticks: { ...y.ticks, callback: (value: number | string) => formatValue(Number(value), axisUnit) } });
         // Every segment of the bar under the finger, not only the nearest one
         options.interaction = { mode: 'index', intersect: false };
         options.plugins!.crosshair = { enabled: false };
         const tooltip = options.plugins!.tooltip!;
         tooltip.footerColor = CHART_CHROME.text;
+        // One series has no total to add up: its extra lines, if any
         tooltip.callbacks!.footer = items =>
-            items.length > 1 ? `Total: ${formatValue(items.reduce((sum, item) => sum + (item.parsed.y ?? 0), 0), unit)}` : '';
+            items.length === 1 ? ((items[0].raw as ChartPoint).details ?? []) : items.length > 1 ? `Total: ${formatValue(items.reduce((sum, item) => sum + (item.parsed.y ?? 0), 0), unit)}` : '';
         return options;
     });
 }

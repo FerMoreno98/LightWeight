@@ -36,6 +36,14 @@ Keyed by the ids of training; sessions indexed by `(UserId, StartedAt)`, sets by
 
 Keyed by the `DiaryDayId` of nutrition, indexed by `(UserId, Date)`. The data comes from the user's FatSecret diary (DeviceIntegration → Nutrition → here), up to the previous night.
 
+### NEAT (implemented 2026-12-24)
+
+| Projection | Table | Fed by | Content |
+|---|---|---|---|
+| `ActivityProjection` | `dashboard_Activities` | `neat.activity.{recorded,deleted}.v1` | `Date` (calendar day, Europe/Madrid), `Name`, `Times`, `CaloriesPerTime` (approximate kcal), `MinutesPerTime` |
+
+Keyed by the `ActivityLogId` of neat, indexed by `(UserId, Date)`.
+
 ## Calculations
 
 | Calculation | Where | Rule |
@@ -50,6 +58,7 @@ Keyed by the `DiaryDayId` of nutrition, indexed by `(UserId, Date)`. The data co
 | Nutrition around a session | `Calculations/Nutrition/NutritionCalculations.AroundSession` | The day of the session is its `StartedAt` in **Europe/Madrid** (`shared/Types/UserCalendar`), like the diary days. **Previous day**: kcal and carbohydrate in g/kg; **same day**: kcal; **protein of the 7 days before** in g/kg, only with **4 or more** days of diary. Null when there is nothing around it |
 | Body weight for the g/kg | `NutritionCalculations.BodyWeightAt` | The weekly average of the week of the day, or the closest earlier one; before the first weigh-in, the first. No weigh-ins → the g/kg are null, the kcal are kept |
 | Weeks of the diary | `NutritionCalculations.Weeks` | Monday to Sunday (calendar days); average kcal of the days **with diary**, the number of those days (1-7) and protein per kg. The reference of the chart is the average kcal of **every** day with diary; "last 4 weeks" is the average of the last 28 days |
+| Weeks of activity | `Calculations/Neat/ActivityCalculations.Weeks` | Monday to Sunday (calendar days); **total** approximate kcal, times and days with some activity. Weeks without any do not appear: they are "no data", not 0 kcal. Never subtracted from the eaten kcal |
 
 The training calculations run **when reading** from the projections (pure functions with unit tests): changing a rule is a code change, no "Rebuild" needed.
 
@@ -71,6 +80,8 @@ Calculations are done **when reading**, not stored as projections: the volumes a
 | `training.location.renamed.v1` | Training | Update `LocationName` on every session of that user at that location |
 | `nutrition.day.recorded.v1` | Nutrition | Upsert the day by `DiaryDayId` |
 | `nutrition.day.deleted.v1` | Nutrition | Delete the day (nothing if it does not exist) |
+| `neat.activity.recorded.v1` | NEAT | Upsert the activity by `ActivityLogId` |
+| `neat.activity.deleted.v1` | NEAT | Delete the activity (nothing if it does not exist) |
 
 `…recorded` arrives when a measurement is registered, when it is corrected and when it is published again during a rebuild, so the projectors always **upsert**. Applying the same event twice leaves the same result.
 
@@ -89,7 +100,7 @@ Events live in memory during the request that raises them: they are **not stored
 1. `POST /api/dashboard/rebuild` → `RebuildProjectionsCommand(UserId)`.
 2. The dashboard **empties every projection of the user** (this also removes the measurements whose `…deleted` event it missed).
 3. It publishes `dashboard.rebuild.requested.v1`.
-4. Each subscribed source module (BodyMetrics, Training, UserProfile, Nutrition) publishes a `…recorded` event for every row of that user.
+4. Each subscribed source module (BodyMetrics, Training, UserProfile, Nutrition, NEAT) publishes a `…recorded` event for every row of that user.
 5. The same projectors fill the tables again.
 
 The dashboard does not know which modules answer: a new source only has to subscribe to the event. Rebuilding twice gives the same result, and other users are never touched.
@@ -109,6 +120,7 @@ All endpoints require authentication and work on the projections of the authenti
 | `GET` | `/training/sessions` | `?macrocycleId=` (optional) | `[{ sessionId, name, weekNumber, startedAt, totalSets, averageRpe, motivation, sleep, doms, nutrition, locationId, locationName }]`; `nutrition` = `{ previousDayCalories, previousDayCarbohydratePerKg, sameDayCalories, proteinPerKgLast7Days }` (each null without diary or weight) or null |
 | `GET` | `/training/locations` | `?macrocycleId=` (optional) | `{ locations: [{ id, name }], hasUnassigned }` — distinct locations present in finished sessions (including soft deleted ones) |
 | `GET` | `/nutrition/weekly` | — | `{ averageCalories, recentCalories, weeks: [{ weekStart, calories, daysLogged, proteinPerKg }] }` — whole history of the diary, from the oldest |
+| `GET` | `/activity/weekly` | — | `[{ weekStart, calories, times, activeDays }]` — only the weeks with activity, from the oldest |
 | `GET` | `/training/exercises` | `?exercisesMacrocycleId=` (only the exercises performed in it), `?marksMacrocycleId=` (sessions, 1RM and trend with its sessions only; 0 / null when it has none), `?locationId=` / `?unassignedLocation=true` (marks of that location only). Independent, all optional | `[{ exerciseId, name, lastPerformedAt, sessions, lastEstimatedOneRepMax, trend, lastLocationId, lastLocationName }]`, from the most recently trained (`lastPerformedAt` always from the whole history) |
 | `GET` | `/training/exercises/{exerciseId}` | `?macrocycleId=`, `?locationId=` / `?unassignedLocation=true` (only matching sessions; empty lists when there are none) | `{ name, progression[…], fatigue[{ performedAt, zone, firstToSecond, firstToLast }], recentSessions[…], locations, hasUnassignedLocation }`; **404** if the user never performed it (same answer for an id that does not exist, so other users' data cannot be probed) |
 
@@ -120,6 +132,7 @@ The charts are grouped by area: body measurements (and, in the future, nutrition
 
 * **Peso**: the weekly average as the main line, with a gradient area and its last value written at the end (drawn in the middle of its week); each weigh-in as a faint dot behind it. With FatSecret diary it becomes **Peso y calorías** (the "hybrid" chosen on 2026-11-19 in https://claude.ai/artifact/8TDpDhJw6Pun4BxBQG6jtA): two tiles (kcal/day of the last 4 weeks, kg/week of the weight over the last 3+ weeks), the weight chart, and under it the **kcal of each week as bars above or below the user's average** (`UI/deviation-bar-chart`), lighter the fewer days with diary (7 / 6 / 5 / ≤4), on the same dates. One axis per chart on purpose: a double axis makes the relation depend on the chosen scales.
 * **Proteína** (only with diary and weigh-ins): weekly g/kg with the orientative band 1,6–2,2 (`referenceBand` plugin).
+* **Actividad** (only with activities logged): approximate kcal of each week as bars, with the times and the days in the tooltip.
 * **Perímetros**: the perimeters chosen with a selector (waist by default, up to 4 at once). Below, "Cambio desde la primera medida": horizontal bars with the cm gained or lost by each selected perimeter (only with two or more measurements), in the color of its line.
 * **Sumatorio de pliegues**: only the measurements with the six skinfolds.
 * **Pliegues**: the skinfolds chosen with a selector (up to 4). Separate from the summatory because their scales are very different (one axis per chart).
@@ -148,4 +161,4 @@ Training charts:
 * **The rebuild is not atomic.** Emptying and refilling are separate writes; if it fails halfway, running it again leaves everything right.
 * **Range:** Progreso filters by macrocycle (see Endpoints); with the marks filtered, the trend only compares inside the macrocycle (the first session of the macrocycle has no comparison). The other charts show the whole history. A mesocycle filter would be the same `WHERE` on `MesocycleId`. Choosing any past cycle (not only the active one) needs its list: Training would publish its cycle start/finish events for the selector and for the body measurement charts, where a cycle translates to its date range.
 * **Fat percentage:** done. The dashboard keeps the sex from `userprofile.profile.recorded.v1` and calculates it when reading the skinfolds (`FatPercentage` in `GET /bodymetrics/skinfolds`), with the Yuhasz formula duplicated from bodymetrics.
-* **Future sources:** NEAT. It will publish its integration events and subscribe to `dashboard.rebuild.requested.v1`.
+* **Adding a source:** it publishes its integration events and subscribes to `dashboard.rebuild.requested.v1` (the last one was NEAT).

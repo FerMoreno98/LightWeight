@@ -2,6 +2,7 @@ using FluentMigrator.Runner;
 using FluentMigrator.Runner.Processors;
 using LightWeight.Dashboard.Application;
 using LightWeight.Dashboard.Application.Projections.BodyMetrics;
+using LightWeight.Dashboard.Application.Projections.Neat;
 using LightWeight.Dashboard.Application.Projections.Nutrition;
 using LightWeight.Dashboard.Application.Projections.Training;
 using LightWeight.Dashboard.Application.Projections.UserProfile;
@@ -46,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<ITrainingProjectionStore, TrainingProjectionStore>();
         services.AddScoped<IUserProfileProjectionStore, UserProfileProjectionStore>();
         services.AddScoped<INutritionProjectionStore, NutritionProjectionStore>();
+        services.AddScoped<IActivityProjectionStore, ActivityProjectionStore>();
         services.TryAddSingleton<IClock, SystemClock>();
 
         return services;

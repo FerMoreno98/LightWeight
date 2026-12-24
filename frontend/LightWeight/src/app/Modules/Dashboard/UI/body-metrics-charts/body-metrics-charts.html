@@ -95,6 +95,17 @@
       </article>
     }
 
+    @if (store.activity().length > 0) {
+      <!-- Activities outside training: apart from the eaten kcal, never subtracted from them -->
+      <article class="rounded-xl border border-line bg-surface p-5 shadow-lg shadow-black/20">
+        <header class="mb-4">
+          <h2 class="text-lg font-semibold text-fg">Actividad</h2>
+          <p class="mt-1 text-xs text-subtle">Kcal aproximadas por semana de lo que apuntas fuera del entrenamiento. No se restan de las que comes.</p>
+        </header>
+        <app-stacked-bar-chart [series]="activitySeries()" unit="kcal" axisUnit="" ariaLabel="Kcal aproximadas de actividad de cada semana" />
+      </article>
+    }
+
     <!-- Perimeters -->
     <article class="rounded-xl border border-line bg-surface p-5 shadow-lg shadow-black/20">
       <header class="mb-4">

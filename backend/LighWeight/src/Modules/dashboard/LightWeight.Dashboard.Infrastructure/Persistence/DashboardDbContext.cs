@@ -1,4 +1,5 @@
 using LightWeight.Dashboard.Application.Projections.BodyMetrics;
+using LightWeight.Dashboard.Application.Projections.Neat;
 using LightWeight.Dashboard.Application.Projections.Nutrition;
 using LightWeight.Dashboard.Application.Projections.Training;
 using LightWeight.Dashboard.Application.Projections.UserProfile;
@@ -16,6 +17,7 @@ public class DashboardDbContext(DbContextOptions<DashboardDbContext> options) : 
     public DbSet<TrainingSetProjection> TrainingSets => Set<TrainingSetProjection>();
     public DbSet<UserProfileProjection> UserProfiles => Set<UserProfileProjection>();
     public DbSet<NutritionDayProjection> NutritionDays => Set<NutritionDayProjection>();
+    public DbSet<ActivityProjection> Activities => Set<ActivityProjection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

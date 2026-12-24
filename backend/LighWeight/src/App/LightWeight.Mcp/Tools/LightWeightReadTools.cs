@@ -239,7 +239,9 @@ public sealed class LightWeightReadTools
     [Description(
         "Returns weekly food diary averages (Monday-to-Sunday) paired with actual weekly body weight averages (kg). " +
         "Note: weekly calories only average daysLogged (1..7) — weeks with few daysLogged are less reliable. " +
-        "weeklyWeightKg is null when no weigh-in occurred that week, whereas proteinPerKg uses that week's weight or the closest earlier weekly average.")]
+        "weeklyWeightKg is null when no weigh-in occurred that week, whereas proteinPerKg uses that week's weight or the closest earlier weekly average. " +
+        "activityWeeks lists the activities the user logged outside training (walking, sports, short exercise breaks): approximateCalories is " +
+        "a weekly total estimated by the user, so do not subtract it from the eaten calories; a missing week means nothing was logged, not zero activity.")]
     public async Task<string> GetNutritionHistoryAsync(
         [Description("Lookback window in weeks (default 12, clamped to 1..52).")] int weeks = 12,
         CancellationToken cancellationToken = default)

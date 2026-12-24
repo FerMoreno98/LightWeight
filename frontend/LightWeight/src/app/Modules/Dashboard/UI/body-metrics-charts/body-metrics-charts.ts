@@ -7,6 +7,7 @@ import { BodyMetricsChartsStore } from '../../state/body-metrics-charts.store';
 import { EvolutionPoint } from '../../data/dashboard-api.service';
 import { ChartSeries, LineChart } from '../line-chart/line-chart';
 import { DeviationBarChart } from '../deviation-bar-chart/deviation-bar-chart';
+import { StackedBarChart } from '../stacked-bar-chart/stacked-bar-chart';
 import { ChartPoint } from '../time-chart-options';
 import { CHART_CHROME, CHART_DEFAULTS, MAX_SERIES, SERIES_COLORS, withAlpha } from '../chart-theme';
 import { CHART_PLUGINS } from '../chart-plugins';
@@ -44,7 +45,7 @@ function strengthOf(daysLogged: number): number {
 @Component({
     selector: 'app-body-metrics-charts',
     standalone: true,
-    imports: [LineChart, DeviationBarChart, ChangeBars, NgTemplateOutlet, RouterLink],
+    imports: [LineChart, DeviationBarChart, StackedBarChart, ChangeBars, NgTemplateOutlet, RouterLink],
     templateUrl: './body-metrics-charts.html',
     // Registered here and not in app.config: Chart.js is only downloaded when the charts are opened.
     // Only the pieces the charts use, to keep the chunk small
@@ -170,6 +171,22 @@ export class BodyMetricsCharts implements OnInit {
         },
     ]);
     hasProtein = computed(() => this.proteinSeries()[0].points.length > 0);
+
+    // ---------------------------------------------------------------- Activity outside training
+
+    /** Total of each week. Only the weeks with something logged: the others have no data, they are not 0 kcal */
+    activitySeries = computed<ChartSeries[]>(() => [
+        {
+            label: 'Actividad',
+            color: SERIES_COLORS[2],
+            points: this.store.activity().map(w => ({
+                x: this.weekX(w.weekStart),
+                y: w.calories,
+                title: `Semana del ${dayMonth.format(new Date(`${w.weekStart}T00:00:00Z`))}`,
+                details: [`${w.times} ${w.times === 1 ? 'vez' : 'veces'} en ${w.activeDays} ${w.activeDays === 1 ? 'día' : 'días'}`],
+            })),
+        },
+    ]);
 
     // ---------------------------------------------------------------- Perimeters
 

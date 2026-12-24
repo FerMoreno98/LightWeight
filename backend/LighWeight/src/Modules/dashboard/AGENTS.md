@@ -2,14 +2,14 @@
 
 ## 1. Module purpose
 
-Read model of the application. It receives the integration events of the other modules and keeps them as projections ready to be charted. Today it projects **BodyMetrics** (weight, perimeters, skinfolds, body fat; charts in the "Evolución" tab of the BodyMetrics page), the **sex of the UserProfile** (for the fat percentage), **Training** (finished sessions with their sets; charts in the home and in the "Progreso" section) and **Nutrition** (days of the diary). It also answers most of the tools of the MCP server (`App/LightWeight.Mcp`). It can rebuild the projections of a user by asking the source modules to publish their state again. See `Dashboard.md` for the functional description.
+Read model of the application. It receives the integration events of the other modules and keeps them as projections ready to be charted. Today it projects **BodyMetrics** (weight, perimeters, skinfolds, body fat; charts in the "Evolución" tab of the BodyMetrics page), the **sex of the UserProfile** (for the fat percentage), **Training** (finished sessions with their sets; charts in the home and in the "Progreso" section) **Nutrition** (days of the diary) and **NEAT** (activities outside training). It also answers most of the tools of the MCP server (`App/LightWeight.Mcp`). It can rebuild the projections of a user by asking the source modules to publish their state again. See `Dashboard.md` for the functional description.
 
 ## 2. Shape of the module
 
 **No Domain layer, on purpose.** There are no aggregates nor invariants: the dashboard only copies what happened in other modules. The layers are:
 
 - **Application**: projections (plain classes), the store interface, the projectors (`IIntegrationEventHandler<T>`), the `RebuildProjections` command, the read queries and the calculations. It references `LightWeight.Shared` directly.
-- **Infrastructure**: `DashboardDbContext`, the projection stores (BodyMetrics, Training, UserProfile, Nutrition), migrations.
+- **Infrastructure**: `DashboardDbContext`, the projection stores (BodyMetrics, Training, UserProfile, Nutrition, Neat), migrations.
 - **Api**: `MapDashboardEndpoints`.
 
 ### Projections (`Application/Projections/BodyMetrics`)
@@ -40,6 +40,10 @@ Read model of the application. It receives the integration events of the other m
 - `NutritionDayProjection` (key `DiaryDayId`, `Date` as `DateOnly`) and `INutritionProjectionStore` (`UpsertDayAsync`, `DeleteDayAsync`, `ClearUserAsync`, `GetDaysAsync`).
 - `NutritionDayProjector`: `nutrition.day.recorded.v1` → upsert, `nutrition.day.deleted.v1` → delete.
 - `GetNutritionEvolution` (`GET /nutrition/weekly`) and the `Nutrition` field of `GetTrainingSessions`, both calculated when reading in `NutritionCalculations` (rules in `Dashboard.md` → Calculations). The session's day is its `StartedAt` in Europe/Madrid (`shared/Types/UserCalendar`): do not cut it in UTC like the weight weeks.
+
+### Neat (`Projections/Neat`, `Projectors/Neat`, `Queries/Neat`, `Calculations/Neat`)
+- `ActivityProjection` (key `ActivityLogId`) and `IActivityProjectionStore`; `ActivityProjector`: `neat.activity.recorded.v1` → upsert, `neat.activity.deleted.v1` → delete.
+- `GetActivityEvolution` (`GET /activity/weekly`) and `ActivityWeeks` of `GetMcpNutritionHistory`, both from `ActivityCalculations.Weeks`. The kcal are approximate: never subtract them from the eaten ones, and a week without logs is left out (no data, not 0).
 
 ### MCP (`Queries/Mcp`)
 - `GetMcp{Overview,BodyComposition,TrainingLoad,StrengthProgress,ExerciseDetail,NutritionHistory}`: bounded versions (weeks, limits) of the same data for the tools of `App/LightWeight.Mcp`. They reuse the stores and `Calculations/`: a rule must give the same number in the charts and in the MCP.
@@ -83,23 +87,25 @@ Read model of the application. It receives the integration events of the other m
 | `dashboard_BodyFat` | `MeasurementId` (PK), `UserId`, `MeasuredAt`, `Percentage`, `MinPercentage?`, `MaxPercentage?` decimal(5,2), `Source` varchar(32), `ReliabilityScore?`, `Notes?` (800) | (`UserId`, `MeasuredAt`) |
 | `dashboard_UserProfiles` | `UserId` (uuid PK), `Sex` varchar(20) | — |
 | `dashboard_NutritionDays` | `DiaryDayId` (uuid PK), `UserId`, `Date` date, `Calories` decimal(7,2), `Protein`/`Carbohydrate`/`Fat` decimal(6,2) | `Ix_NutritionDays_UserId_Date` |
+| `dashboard_Activities` | `ActivityLogId` (uuid PK), `UserId`, `Date` date, `Name` (100), `Times`, `CaloriesPerTime`, `MinutesPerTime?` | `Ix_Activities_UserId_Date` |
 
 - Unlike bodymetrics, the skinfold **summatory is stored**: it is what the charts show.
-- **Migrations**: `Infrastructure/Migrations/2026101510xx_*` (bodymetrics), `2026102310xx_*` (training), `2026111011xx_*` (userprofile), `2026111911xx_*` (nutrition), `202612110930` (location) and `202612231600` (body fat). **Every module shares one FluentMigrator runner and the `VersionInfo` table**: a new version must not exist in any other module.
+- **Migrations**: `Infrastructure/Migrations/2026101510xx_*` (bodymetrics), `2026102310xx_*` (training), `2026111011xx_*` (userprofile), `2026111911xx_*` (nutrition), `202612110930` (location), `202612231600` (body fat) and `202612241100` (neat). **Every module shares one FluentMigrator runner and the `VersionInfo` table**: a new version must not exist in any other module.
 
 ## 5. Folder structure
 
 ```
 dashboard/
 ├── LightWeight.Dashboard.Application/
-│   ├── Projections/{BodyMetrics,Training,UserProfile,Nutrition}/   # projections + stores
-│   ├── Projectors/{BodyMetrics,Training,UserProfile,Nutrition}/    # integration event handlers
+│   ├── Projections/{BodyMetrics,Training,UserProfile,Nutrition,Neat}/   # projections + stores
+│   ├── Projectors/{BodyMetrics,Training,UserProfile,Nutrition,Neat}/    # integration event handlers
 │   ├── Commands/RebuildProjections/
 │   ├── Queries/BodyMetrics/       # Get{Weight,Perimeters,SkinFolds,BodyFat}Evolution
 │   ├── Queries/Training/          # volume, sessions, locations, exercises progress
 │   ├── Queries/Nutrition/         # weeks of the diary
+│   ├── Queries/Neat/              # weeks of activity
 │   ├── Queries/Mcp/               # bounded queries for the MCP server
-│   ├── Calculations/              # WeeklyAverages; Training/: OneRepMax, RepZones, ExerciseHistory, SetFatigue, SessionLoad, WeeklyVolume; Nutrition/; BodyFat
+│   ├── Calculations/              # WeeklyAverages; Training/: OneRepMax, RepZones, ExerciseHistory, SetFatigue, SessionLoad, WeeklyVolume; Nutrition/; Neat/; BodyFat
 │   └── DependencyInjection.cs     # AddDashboardApplication
 ├── LightWeight.Dashboard.Infrastructure/
 │   ├── Configurations/            # EF configurations of the projections
@@ -107,7 +113,7 @@ dashboard/
 │   ├── Persistence/               # DashboardDbContext and the projection stores
 │   └── DependencyInjection.cs     # AddDashboardInfrastructure, AddDashboardModule
 ├── LightWeight.Dashboard.Api/
-│   └── DashboardModule.cs         # MapDashboardEndpoints (/api/dashboard): POST /rebuild, GET /bodymetrics/{weight,perimeters,skinfolds,body-fat}, GET /training/{volume,sessions,locations,exercises,exercises/{id}}, GET /nutrition/weekly
+│   └── DashboardModule.cs         # MapDashboardEndpoints (/api/dashboard): POST /rebuild, GET /bodymetrics/{weight,perimeters,skinfolds,body-fat}, GET /training/{volume,sessions,locations,exercises,exercises/{id}}, GET /nutrition/weekly, GET /activity/weekly
 └── testing/LightWeight.Dashboard.UnitTests/   # Application/ + Fakes/ (in-memory stores, TrainingData builder)
 ```
 
@@ -121,12 +127,12 @@ Training: `UI/training-overview` (home: load, RPE and recovery in `UI/session-lo
 
 - **Depends on**: `LightWeight.Shared` (mediator, messaging, `IClock`, contracts, migrations).
 - **Shared services**: `IMediator`, `IEventPublisher`, `IClock` and the validation pipeline are registered with `TryAdd`/existence checks, like in the other modules.
-- **Integration events consumed**: `bodymetrics.{weight,perimeters,skinfolds,bodyfat}.{recorded,deleted}.v1`, `training.session.finished.v1`, `training.location.renamed.v1`, `userprofile.profile.recorded.v1`, `nutrition.day.{recorded,deleted}.v1`.
-- **Integration events published**: `dashboard.rebuild.requested.v1` (answered by BodyMetrics, Training, UserProfile and Nutrition).
+- **Integration events consumed**: `bodymetrics.{weight,perimeters,skinfolds,bodyfat}.{recorded,deleted}.v1`, `training.session.finished.v1`, `training.location.renamed.v1`, `userprofile.profile.recorded.v1`, `nutrition.day.{recorded,deleted}.v1`, `neat.activity.{recorded,deleted}.v1`.
+- **Integration events published**: `dashboard.rebuild.requested.v1` (answered by BodyMetrics, Training, UserProfile, Nutrition and Neat).
 
 ## 7. Current state
 
-**Done:** BodyMetrics, Training, UserProfile and Nutrition projections, rebuild (answered by every source), read queries and calculations (weekly averages; fat percentage; 1RM, zones, volume, fatigue, session load, trend), filters by location, body fat by source, queries for the MCP server, host registration, unit tests, frontend charts (Evolución tab with the fat percentage card, home, Progreso).
+**Done:** BodyMetrics, Training, UserProfile, Nutrition and Neat projections, rebuild (answered by every source), read queries and calculations (weekly averages; fat percentage; 1RM, zones, volume, fatigue, session load, trend), filters by location, body fat by source, queries for the MCP server, host registration, unit tests, frontend charts (Evolución tab with the fat percentage card, home, Progreso).
 
 **Pending:**
 - Progreso is filtered by the active macrocycle (done). Pending: a mesocycle filter (`MesocycleId` is already stored), cycle events from Training to choose any past cycle, and their date ranges for the body measurement charts.
