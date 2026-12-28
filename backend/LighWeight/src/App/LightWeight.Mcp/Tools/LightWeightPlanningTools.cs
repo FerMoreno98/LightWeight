@@ -1,0 +1,109 @@
+using System.ComponentModel;
+using System.Text.Json;
+using LightWeight.shared.Mediator;
+using LightWeight.Training.Application.Commands.Programs.CreateProgram;
+using LightWeight.Training.Application.Commands.TrainingTemplates.CreateFullTrainingTemplate;
+using LightWeight.Training.Application.Queries.Exercises.SearchExercises;
+using LightWeight.Training.Application.Queries.TrainingTemplates.PreviewTrainingTemplate;
+using ModelContextProtocol.Server;
+
+namespace LightWeight.Mcp.Tools;
+
+/// <summary>
+/// Tools to plan training. The ones that write take the user from <see cref="CurrentMcpUser.GetUserIdForTrainingWrite"/>,
+/// because the endpoint only requires the reading scope
+/// </summary>
+[McpServerToolType]
+public sealed class LightWeightPlanningTools
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    private readonly IMediator _mediator;
+    private readonly CurrentMcpUser _currentUser;
+
+    public LightWeightPlanningTools(IMediator mediator, CurrentMcpUser currentUser)
+    {
+        _mediator = mediator;
+        _currentUser = currentUser;
+    }
+
+    [McpServerTool(Name = "search_exercises", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Searches the exercise catalog (names in Spanish) and returns the exerciseId needed to plan a template, with the primary and secondary muscle " +
+        "groups of each exercise. With a muscle group, the exercises that have it as primary come first. totalMatches tells whether the list was cut. " +
+        "The catalog does not know what equipment the user has or which exercises suit them: check their history or ask.")]
+    public async Task<string> SearchExercisesAsync(
+        [Description("Optional words the name must contain, in Spanish and in any order (e.g. 'press inclinado mancuernas').")] string? text = null,
+        [Description("Optional muscle group: Chest, Back, Traps, FrontDelts, SideDelts, RearDelts, Triceps, Biceps, Forearms, Abs, Glutes, Quads, Hamstring, Calves or Adductors.")] string? muscleGroup = null,
+        [Description("Maximum number of exercises returned (default 20, 1..100).")] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        SearchExercisesResponse result = await _mediator
+            .QueryAsync<SearchExercisesQuery, SearchExercisesResponse>(
+                new SearchExercisesQuery(text, muscleGroup, limit), cancellationToken);
+
+        return JsonSerializer.Serialize(result, JsonOptions);
+    }
+
+    [McpServerTool(Name = "preview_training_template", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Checks a complete template and returns its volume per muscle group WITHOUT saving anything. Always call it before create_training_template and " +
+        "show the user the result. directSets only count exercises that have the muscle as primary; indirectSets the ones that work it as secondary. " +
+        "zone places directSetsPerWeek in the volume landmarks for a muscle that is NOT prioritized (BelowMV, MV, MEV, MAV, MRV, AboveMRV; null without " +
+        "published landmarks): if the user prioritizes a muscle and reduces the others, compare it with priorityMAV/priorityMRV of get_volume_landmarks " +
+        "instead. With baseTrainingTemplateId it also returns the base volume and the differences, including muscles the new template drops.")]
+    public async Task<string> PreviewTrainingTemplateAsync(
+        [Description("Program ID (GUID) the template would be added to, from get_training_program.")] Guid programId,
+        [Description("The complete template.")] TemplateInput template,
+        [Description("Optional ID (GUID) of the template it is based on, from any program of the user, to compare the volume.")] Guid? baseTrainingTemplateId = null,
+        CancellationToken cancellationToken = default)
+    {
+        PreviewTrainingTemplateResponse result = await _mediator
+            .QueryAsync<PreviewTrainingTemplateQuery, PreviewTrainingTemplateResponse>(
+                new PreviewTrainingTemplateQuery(programId, _currentUser.GetUserId(), template.ToPlan(), baseTrainingTemplateId), cancellationToken);
+
+        return JsonSerializer.Serialize(result, JsonOptions);
+    }
+
+    [McpServerTool(Name = "create_training_template", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description(
+        "Creates a new template with all its sessions and sets at the end of a program. It never changes existing templates or the current week. " +
+        "Only call it after preview_training_template and once the user has confirmed that template. Send the complete template, not the changes over the base. " +
+        "The weeks of a mesocycle can only use templates of its program: for a variant of the current block use the program of the active mesocycle " +
+        "(get_training_program without programId), and ask the user if it is not clear which program they want. If the user has no programs, propose one " +
+        "and use create_program. Calling it twice creates two templates. Requires the training edit permission.")]
+    public async Task<string> CreateTrainingTemplateAsync(
+        [Description("Program ID (GUID) the template is added to, from get_training_program.")] Guid programId,
+        [Description("The complete template, exactly as previewed.")] TemplateInput template,
+        CancellationToken cancellationToken = default)
+    {
+        Guid userId = _currentUser.GetUserIdForTrainingWrite();
+        Guid templateId = await _mediator
+            .SendAsync<CreateFullTrainingTemplateCommand, Guid>(
+                new CreateFullTrainingTemplateCommand(programId, userId, template.ToPlan()), cancellationToken);
+
+        return JsonSerializer.Serialize(new { TrainingTemplateId = templateId, ProgramId = programId }, JsonOptions);
+    }
+
+    [McpServerTool(Name = "create_program", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description(
+        "Creates an empty training program; add its templates afterwards with create_training_template. Only call it when the user wants a new program or " +
+        "has none, and has confirmed its name, periodization and muscle groups. It does not start any training block: the user does that in the app. " +
+        "Requires the training edit permission.")]
+    public async Task<string> CreateProgramAsync(
+        [Description("Name of the program. Max 200 characters.")] string name,
+        [Description("Exactly one of: Linear, Ondulating, block, MikeIsraetel.")] string periodization,
+        [Description("Muscle groups the program prioritizes, with the names of search_exercises. It can be empty.")] List<string> aimMuscleGroups,
+        CancellationToken cancellationToken = default)
+    {
+        Guid userId = _currentUser.GetUserIdForTrainingWrite();
+        Guid programId = await _mediator
+            .SendAsync<CreateProgramCommand, Guid>(
+                new CreateProgramCommand(userId, name, periodization, aimMuscleGroups), cancellationToken);
+
+        return JsonSerializer.Serialize(new { ProgramId = programId }, JsonOptions);
+    }
+}

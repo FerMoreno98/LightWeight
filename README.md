@@ -5,7 +5,7 @@ Aplicación para planificar y registrar entrenamientos de fuerza / culturismo, c
 - **Backend:** .NET 10 · ASP.NET Core Minimal APIs · EF Core + PostgreSQL · FluentMigrator · FluentValidation
 - **Frontend:** Angular 22 (standalone components + signals) · Tailwind CSS 4 · Bun
 - **Arquitectura:** monolito modular con DDD y CQRS ligero (mediator propio)
-- **IA:** servidor MCP de solo lectura (`ModelContextProtocol.AspNetCore`) y estimación visual del % graso con la API de Anthropic (opcional)
+- **IA:** servidor MCP (`ModelContextProtocol.AspNetCore`) y estimación visual del % graso con la API de Anthropic (opcional)
 - **Despliegue:** Docker Compose + Caddy, con CI/CD en GitHub Actions
 
 ---
@@ -39,7 +39,7 @@ Aplicación para planificar y registrar entrenamientos de fuerza / culturismo, c
 | **NEAT** | ✅ | ✅ | Actividad fuera del entrenamiento: plantillas con kcal aproximadas que se apuntan con un toque (+1) desde la home, historial corregible y kcal por semana en Evolución |
 | **DeviceIntegration** | 🚧 | 🚧 | FatSecret hecho: conectar la cuenta (OAuth 1.0) desde el perfil, importar el historial y pasada nocturna a las 03:30; faltan básculas y wearables (AmazFit) |
 | **Dashboard** | 🚧 | 🚧 | Read model para gráficas a partir de eventos: evolución de medidas y % graso por fuente (pestaña "Evolución"); carga, RPE, recuperación y volumen en la home; y "Progreso" por ejercicio (estado de fuerza, 1RM estimado, fatiga entre series por zona) con filtros por macrociclo actual y ubicación. Falta elegir macrociclos pasados |
-| **MCP** | ✅ | ✅ | Servidor MCP de solo lectura en `/api/mcp`; los tokens y las apps conectadas se gestionan desde el perfil |
+| **MCP** | ✅ | ✅ | Servidor MCP en `/api/mcp`, de consulta y para planificar plantillas; los tokens y las apps conectadas se gestionan desde el perfil |
 
 ✅ funcional · 🚧 en desarrollo · 🧩 esqueleto de proyectos · 📝 solo diseño (`.md`)
 
@@ -244,7 +244,7 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 
 ## Servidor MCP
 
-`LightWeight.Mcp` expone los datos del usuario a clientes de IA (Claude, ChatGPT, Claude Code, MCP Inspector...) en `/api/mcp`, con Streamable HTTP y sin estado. Es **solo lectura**: ninguna tool modifica datos, y el usuario sale siempre del token, nunca de un parámetro.
+`LightWeight.Mcp` expone los datos del usuario a clientes de IA (Claude, ChatGPT, Claude Code, MCP Inspector...) en `/api/mcp`, con Streamable HTTP y sin estado. Por defecto es de solo lectura; con permiso del usuario también puede crear programas y plantillas, nunca tocar lo ya entrenado. El usuario sale siempre del token, nunca de un parámetro.
 
 | Tool | Qué devuelve |
 |---|---|
@@ -252,6 +252,10 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 | `get_training_cycles` | Macrociclos con sus mesociclos, fase, lesiones y comentarios |
 | `get_training_program` | Programa actual, con sus plantillas, sesiones y series planificadas por músculo |
 | `get_template_detail` | Detalle de una plantilla planificada |
+| `search_exercises` | Ejercicios del catálogo por nombre y grupo muscular |
+| `preview_training_template` | Comprueba una plantilla completa y calcula su volumen por músculo, sin guardar nada |
+| `create_training_template` | Crea una plantilla completa en un programa. Necesita `training:write` |
+| `create_program` | Crea un programa vacío. Necesita `training:write` |
 | `get_volume_landmarks` | Landmarks de volumen de Israetel por músculo (series directas por semana), orientativos y para intermedios o avanzados |
 | `get_training_load` | Sesiones con carga, RPE, bienestar y nutrición, y volumen semanal por músculo |
 | `get_strength_progress` | Ejercicios con 1RM estimado y tendencia |
@@ -261,9 +265,9 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 
 **Cómo se cuenta el volumen:** para no complicarlo, cada serie suma 1 a todos los músculos que tiene marcados, sean primarios o secundarios (un press marcado con pecho y tríceps suma 1 a cada uno). Los landmarks publicados suelen contar solo las series directas, así que estos totales no se comparan con ellos tal cual; las descripciones de las tools se lo avisan a la IA.
 
-También ofrece dos prompts opcionales: `analyze_plateau` (estancamiento en un ejercicio) y `review_phase_progress` (progreso en la fase actual).
+También ofrece tres prompts opcionales: `analyze_plateau` (estancamiento en un ejercicio), `review_phase_progress` (progreso en la fase actual) y `create_template_variant` (diseñar una plantilla a partir de otra).
 
-Hay dos formas de conectarse. Las dos dan solo lectura (`mcp:read`); el permiso para editar programas y plantillas (`training:write`) va aparte y desactivado por defecto. Todavía no hay tools que lo usen:
+Hay dos formas de conectarse. Las dos dan solo lectura (`mcp:read`); el permiso para editar programas y plantillas (`training:write`) va aparte y desactivado por defecto. Sin él, las tools que crean devuelven un error que explica cómo activarlo:
 
 - **OAuth 2.1** (Claude.ai, ChatGPT...): añade `https://<dominio>/api/mcp` como conector y acepta la pantalla de consentimiento. El cliente se registra solo.
 - **Token personal (PAT)**: créalo en el perfil y envíalo como `Authorization: Bearer lw_pat_...`. Por ejemplo, en Claude Code:

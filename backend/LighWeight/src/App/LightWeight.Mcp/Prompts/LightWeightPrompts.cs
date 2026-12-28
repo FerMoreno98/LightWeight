@@ -32,4 +32,20 @@ public sealed class LightWeightPrompts
 
             Present an objective read of how body composition, nutrition adherence, performance and recovery align with my current stage, flag any caveats in the data, and outline practical adjustments to consider.
             """;
+
+    [McpServerPrompt(Name = "create_template_variant")]
+    [Description("Designs a new training template from an existing one (e.g. raising or lowering its volume) and creates it after the user confirms.")]
+    public static string CreateTemplateVariant(
+        [Description("What the new template should achieve, e.g. 'una semana MAV priorizando pecho'.")] string goal,
+        [Description("Optional name of the template to start from. Without it, the template of the current week is used.")] string? baseTemplateName = null)
+        => $"""
+            Please design a new training template using LightWeight's MCP tools. Goal: "{goal}". Base: {(string.IsNullOrWhiteSpace(baseTemplateName) ? "the template of my current week" : $"my template \"{baseTemplateName}\", from any of my programs")}.
+            1. Call get_training_program to locate the base template and the program the new one belongs to, and get_template_detail to read the base set by set.
+            2. Call get_overview and get_training_load to check my phase, injuries, fatigue and how I have been tolerating my current volume.
+            3. Call get_volume_landmarks as a starting point, and adjust it with my own history. If you can't tell my training experience, ask me.
+            4. Decide the direct weekly sets of each muscle group: which ones go up, which stay and which go down. Prefer keeping my exercises; use search_exercises for any new one.
+            5. Call preview_training_template with the base template and fix anything that does not match the goal.
+            6. Show me the sessions and the change per muscle group, explain briefly why, and wait for my confirmation.
+            7. Only then call create_training_template.
+            """;
 }
