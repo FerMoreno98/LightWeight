@@ -280,6 +280,37 @@ public class FullTrainingTemplateTests
     }
 
     [Fact]
+    public async Task Preview_PlacesEachMuscleInItsZone_CountingOnlyWeeklyDirectSets()
+    {
+        // Arrange: chest goes from 5 sets (MEV) to 15 (MAV); triceps has 15 indirect sets but only 5 direct ones
+        TrainingTemplate baseTemplate = await new TemplatePlanBuilder(_programs, _exercises).BuildAsync(Plan(Press(5)));
+        _program.AddTrainingTemplate(baseTemplate);
+        _programs.GetByTrainingTemplateIdAsync(baseTemplate.Id).Returns(_program);
+        TemplatePlan plan = Plan(Press(15, new List<string> { "Chest", "Triceps" }), Pushdown(5));
+        // Act
+        PreviewTrainingTemplateResponse preview = await PreviewHandler()
+            .HandleAsync(new PreviewTrainingTemplateQuery(_program.Id, _userId, plan, baseTemplate.Id));
+        // Assert
+        PreviewMuscleVolumeResponse chest = preview.Volume.Single(v => v.MuscleGroup == "Chest");
+        Assert.Equal("MAV", chest.Zone);
+        Assert.Equal("MEV", chest.BaseZone);
+        Assert.Equal("MEV", preview.Volume.Single(v => v.MuscleGroup == "Triceps").Zone);
+    }
+
+    [Fact]
+    public async Task Preview_MuscleWithoutLandmarks_HasNoZone()
+    {
+        // Arrange
+        Exercise adduction = Exercise.Create("Aducción en máquina", Laterality.Bilateral, new List<MuscleGroups> { MuscleGroups.Adductors });
+        _exercises.GetByIdsAsync(Arg.Any<IEnumerable<Guid>>()).Returns(new List<Exercise> { adduction });
+        // Act
+        PreviewTrainingTemplateResponse preview = await PreviewHandler().HandleAsync(new PreviewTrainingTemplateQuery(
+            _program.Id, _userId, Plan(new TemplatePlanExercise(adduction.Id, 4, 10, 15, 9))));
+        // Assert
+        Assert.Null(preview.Volume.Single().Zone);
+    }
+
+    [Fact]
     public async Task Preview_WithBaseOfAnotherUser_ThrowsNotFound()
     {
         // Arrange

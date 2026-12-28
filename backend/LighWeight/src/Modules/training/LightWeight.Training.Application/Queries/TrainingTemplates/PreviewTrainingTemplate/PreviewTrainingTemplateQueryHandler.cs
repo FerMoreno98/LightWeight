@@ -6,6 +6,7 @@ using LightWeight.Training.Application.Utils;
 using LightWeight.Training.Domain.Aggregates;
 using LightWeight.Training.Domain.Entities;
 using LightWeight.Training.Domain.Enum;
+using LightWeight.Training.Domain.Reference;
 using LightWeight.Training.Domain.Repositories;
 
 namespace LightWeight.Training.Application.Queries.TrainingTemplates.PreviewTrainingTemplate;
@@ -108,19 +109,26 @@ public sealed class PreviewTrainingTemplateQueryHandler : IQueryHandler<PreviewT
             {
                 var (direct, indirect) = volume.GetValueOrDefault(group);
                 var compared = baseVolume?.GetValueOrDefault(group);
+                decimal perWeek = PerWeek(direct, template);
+                decimal? basePerWeek = compared is null ? null : PerWeek(compared.Value.Direct, baseTemplate!);
                 return new PreviewMuscleVolumeResponse
                 (
                     Converters.MapMuscleGroup(group),
                     direct,
                     indirect,
-                    PerWeek(direct, template),
+                    perWeek,
+                    ZoneOf(group, perWeek),
                     compared?.Direct,
                     compared?.Indirect,
-                    compared is null ? null : PerWeek(compared.Value.Direct, baseTemplate!)
+                    basePerWeek,
+                    basePerWeek is null ? null : ZoneOf(group, basePerWeek.Value)
                 );
             })
             .ToList();
     }
+
+    private static string? ZoneOf(MuscleGroups group, decimal weeklyDirectSets)
+        => IsraetelVolumeLandmarks.For(group)?.Classify(weeklyDirectSets).ToString();
 
     private static decimal PerWeek(int sets, TrainingTemplate template)
         => Math.Round(sets * 7m / template.DurationInDays, 1, MidpointRounding.AwayFromZero);
