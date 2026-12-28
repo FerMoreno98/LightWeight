@@ -34,8 +34,12 @@ export class PersonalAccessTokensApiService {
     return this.http.get<PersonalAccessTokenSummary[]>(this.baseUrl);
   }
 
-  create(name: string, expiresAt: string | null = null): Observable<CreatePersonalAccessTokenResult> {
-    return this.http.post<CreatePersonalAccessTokenResult>(this.baseUrl, { name, expiresAt });
+  create(
+    name: string,
+    expiresAt: string | null = null,
+    allowTrainingWrite = false
+  ): Observable<CreatePersonalAccessTokenResult> {
+    return this.http.post<CreatePersonalAccessTokenResult>(this.baseUrl, { name, expiresAt, allowTrainingWrite });
   }
 
   revoke(id: string): Observable<void> {

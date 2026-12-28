@@ -1,7 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { canEditTraining, MCP_READ_SCOPE, TRAINING_WRITE_SCOPE } from '../../data/mcp-scopes';
 import {
   OAuthApiService,
   OAuthAuthorizationInfo,
@@ -29,6 +30,10 @@ export class OAuthAuthorizePage implements OnInit {
   busy = signal(false);
   info = signal<OAuthAuthorizationInfo | null>(null);
   error = signal<string | null>(null);
+
+  /** Whether the app asks for editing. It is only granted if the user ticks it */
+  asksForEditing = computed(() => canEditTraining(this.info()?.scopes ?? []));
+  allowEditing = signal(false);
 
   async ngOnInit() {
     const q = this.route.snapshot.queryParamMap;
@@ -60,12 +65,18 @@ export class OAuthAuthorizePage implements OnInit {
     this.error.set(null);
 
     try {
-      const result = await firstValueFrom(this.oauthApi.approveAuthorization(this.params));
+      const result = await firstValueFrom(this.oauthApi.approveAuthorization({ ...this.params, scope: this.grantedScope() }));
       window.location.href = result.redirectUrl;
     } catch (err) {
       this.error.set(this.extractErrorMessage(err, 'No se ha podido completar la autorización.'));
       this.busy.set(false);
     }
+  }
+
+  private grantedScope(): string {
+    return this.asksForEditing() && this.allowEditing()
+      ? `${MCP_READ_SCOPE} ${TRAINING_WRITE_SCOPE}`
+      : MCP_READ_SCOPE;
   }
 
   deny() {

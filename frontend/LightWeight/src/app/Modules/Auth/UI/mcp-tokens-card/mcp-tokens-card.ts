@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../../../Environments/Environment';
 import { ConfirmDialog } from '../../../../Shared/confirm-dialog/confirm-dialog';
+import { canEditTraining } from '../../data/mcp-scopes';
 import {
   OAuthApiService,
   UserOAuthConnectionSummary,
@@ -17,7 +18,7 @@ import {
 type ExpiryPreset = 'none' | '30d' | '90d' | '365d';
 
 /**
- * Manages Personal Access Tokens (PATs) for read-only MCP clients from the Profile page.
+ * Manages Personal Access Tokens (PATs) and connected apps of MCP clients from the Profile page.
  * Owned by the Auth module on the backend, embedded in Profile like FatSecretCard and TrainingLocationsCard.
  */
 @Component({
@@ -42,6 +43,10 @@ export class McpTokensCard implements OnInit {
 
   newName = '';
   expiryPreset: ExpiryPreset = 'none';
+  /** Off by default and after creating each token, so editing is always a deliberate choice */
+  allowTrainingWrite = false;
+
+  protected readonly canEdit = canEditTraining;
 
   createdToken = signal<CreatePersonalAccessTokenResult | null>(null);
   copiedField = signal<'url' | 'token' | 'config' | null>(null);
@@ -103,10 +108,11 @@ export class McpTokensCard implements OnInit {
 
     try {
       const expiresAt = this.computeExpiresAt(this.expiryPreset);
-      const created = await firstValueFrom(this.api.create(trimmed, expiresAt));
+      const created = await firstValueFrom(this.api.create(trimmed, expiresAt, this.allowTrainingWrite));
       this.createdToken.set(created);
       this.newName = '';
       this.expiryPreset = 'none';
+      this.allowTrainingWrite = false;
       const list = await firstValueFrom(this.api.list());
       this.tokens.set(list);
     } catch (err) {
