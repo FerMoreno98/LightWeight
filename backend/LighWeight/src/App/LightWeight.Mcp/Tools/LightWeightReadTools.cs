@@ -28,6 +28,12 @@ public sealed class LightWeightReadTools
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    /// <summary>Added to every tool that returns sets per muscle, because published landmarks usually count only direct sets</summary>
+    private const string VolumeCountingNote =
+        " Volume counting: each set adds 1 full set to every muscle group it is aimed at, primary or secondary alike (a bench press " +
+        "aimed at chest and triceps adds 1 to both), so these totals mix direct and indirect sets. Do not compare them as they are with " +
+        "volume landmarks (MV/MEV/MAV/MRV) that only count direct sets: they overstate muscles that also work as secondary, such as triceps, biceps or front delts.";
+
     private readonly IMediator _mediator;
     private readonly CurrentMcpUser _currentUser;
 
@@ -175,7 +181,8 @@ public sealed class LightWeightReadTools
     [Description(
         "Returns training sessions within the window with total sets, average RPE, subjective wellbeing (motivation, sleep, DOMS), " +
         "training location, and peri-workout nutrition (previous-day kcal & carbs g/kg, same-day kcal, 7-day average protein g/kg " +
-        "requiring at least 4 logged days), alongside weekly set volume per muscle group for each microcycle active in the window.")]
+        "requiring at least 4 logged days), alongside weekly set volume per muscle group for each microcycle active in the window." +
+        VolumeCountingNote)]
     public async Task<string> GetTrainingLoadAsync(
         [Description("Lookback window in weeks (default 8, clamped to 1..24).")] int weeks = 8,
         [Description("Optional macrocycle ID (GUID) to restrict sessions and volume to a single macrocycle.")] Guid? macrocycleId = null,
@@ -260,7 +267,8 @@ public sealed class LightWeightReadTools
         "target muscle groups, every template ordered by progression (with durationInDays, volumeLandmark such as MEV/MAV/MRV, " +
         "trainingDistribution, and total planned weekly sets per muscle group), and each template's sessions with per-session " +
         "planned sets per muscle group. Also lists all availablePrograms so you can inspect another program if needed. " +
-        "Note: muscle group names in planned programs are localized (Spanish, e.g. 'Pecho') whereas get_training_load uses enum names (e.g. 'Chest').")]
+        "Note: muscle group names in planned programs are localized (Spanish, e.g. 'Pecho') whereas get_training_load uses enum names (e.g. 'Chest')." +
+        VolumeCountingNote)]
     public async Task<string> GetTrainingProgramAsync(
         [Description("Optional program ID (GUID). Omit or pass null to automatically inspect the program of the active mesocycle.")] Guid? programId = null,
         CancellationToken cancellationToken = default)
@@ -361,7 +369,8 @@ public sealed class LightWeightReadTools
     [Description(
         "Returns the complete set-by-set prescription of a training template (defaults to the active week's template if trainingTemplateId is omitted): " +
         "planned weekly volume by muscle group, and each session with its ordered planned sets (exerciseId, exerciseName, repetitionRangeMin/Max, " +
-        "expectedRPE, advanced technique, superSetGroupId, and aimMuscleGroups). Returns null when no template matches or no week is active.")]
+        "expectedRPE, advanced technique, superSetGroupId, and aimMuscleGroups). Returns null when no template matches or no week is active." +
+        VolumeCountingNote)]
     public async Task<string> GetTemplateDetailAsync(
         [Description("Optional training template ID (GUID) obtained from get_training_program. Omit or pass null to inspect the active week's template.")] Guid? trainingTemplateId = null,
         CancellationToken cancellationToken = default)

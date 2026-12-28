@@ -258,6 +258,8 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 | `get_body_composition` | Peso semanal, perímetros, pliegues y % graso |
 | `get_nutrition_history` | Medias semanales de calorías y proteína, y actividad semanal fuera del entrenamiento |
 
+**Cómo se cuenta el volumen:** para no complicarlo, cada serie suma 1 a todos los músculos que tiene marcados, sean primarios o secundarios (un press marcado con pecho y tríceps suma 1 a cada uno). Los landmarks publicados suelen contar solo las series directas, así que estos totales no se comparan con ellos tal cual; las descripciones de las tools se lo avisan a la IA.
+
 También ofrece dos prompts opcionales: `analyze_plateau` (estancamiento en un ejercicio) y `review_phase_progress` (progreso en la fase actual).
 
 Hay dos formas de conectarse, las dos con el permiso `mcp:read`:
