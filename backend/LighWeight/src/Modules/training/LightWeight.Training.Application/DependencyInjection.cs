@@ -38,6 +38,7 @@ using LightWeight.Training.Application.Queries.TrainingLocations.GetUserTraining
 using LightWeight.Training.Application.Queries.TrainingSessions.GetPreviousPerformance;
 using LightWeight.Training.Application.Queries.TrainingSessions.GetSessionWorkout;
 using LightWeight.Training.Application.Commands.TrainingTemplates.CreateTrainingTemplate;
+using LightWeight.Training.Application.Commands.TrainingTemplates.CreateFullTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.DeleteTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.DuplicateTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.RenameTrainingTemplate;
@@ -52,6 +53,8 @@ using LightWeight.Training.Application.Queries.SessionTemplates.GetNumberOfSerie
 using LightWeight.Training.Application.Queries.SessionTemplates.GetTemplateSessionsFromTrainingTemplate;
 using LightWeight.Training.Application.Queries.SetTemplates.GetSetsFromSessionTemplate;
 using LightWeight.Training.Application.Queries.TrainingTemplates.GetUserTrainingTemplates;
+using LightWeight.Training.Application.Queries.TrainingTemplates.PreviewTrainingTemplate;
+using LightWeight.Training.Application.TemplatePlans;
 using LightWeight.Training.Domain.Enum;
 using LightWeight.Training.Application.Events;
 using LightWeight.Training.Domain.Events;
@@ -121,6 +124,9 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<ChangeTrainingTemplateVolumeLandmarkCommand>,ChangeTrainingTemplateVolumeLandmarkCommandHandler>();
         services.AddScoped<ICommandHandler<UpdateTemplateSetCommand>,UpdateTemplateSetCommandHandler>();
         services.AddScoped<ICommandHandler<ReorderTemplateSetsCommand>,ReorderTemplateSetsCommandHandler>();
+        services.AddScoped<TemplatePlanBuilder>();
+        services.AddScoped<ICommandHandler<CreateFullTrainingTemplateCommand, Guid>,CreateFullTrainingTemplateCommandHandler>();
+        services.AddScoped<IQueryHandler<PreviewTrainingTemplateQuery,PreviewTrainingTemplateResponse>,PreviewTrainingTemplateQueryHandler>();
 
         // Domain events -> integration events. They are dispatched by the module's UnitOfWork after saving
         services.AddScoped<TrainingSessionEventFactory>();
