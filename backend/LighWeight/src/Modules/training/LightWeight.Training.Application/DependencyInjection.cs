@@ -44,6 +44,7 @@ using LightWeight.Training.Application.Commands.TrainingTemplates.DuplicateTrain
 using LightWeight.Training.Application.Commands.TrainingTemplates.RenameTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.ChangeTrainingTemplateVolumeLandmark;
 using LightWeight.Training.Application.Queries.Exercises.GetAllExercises;
+using LightWeight.Training.Application.Queries.Exercises.SearchExercises;
 using LightWeight.Training.Application.Queries.Landmarks.GetVolumeLandmarks;
 using LightWeight.Training.Application.Queries.Macrocycles.GetMacrocycleDetail;
 using LightWeight.Training.Application.Queries.Macrocycles.GetUserMacrocycles;
@@ -108,6 +109,7 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<CreateTemplateSessionCommand, Guid>,CreateTemplateSessionCommandHandler>();
         services.AddScoped<ICommandHandler<CreateTemplateSetCommand>,CreateTemplateSetCommandHandler>();
         services.AddScoped<IQueryHandler<GetAllExercisesQuery,List<GetAllExercisesResponse>>,GetAllExercisesQueryHandler>();
+        services.AddScoped<IQueryHandler<SearchExercisesQuery,SearchExercisesResponse>,SearchExercisesQueryHandler>();
         services.AddScoped<IQueryHandler<GetTemplateSessionsFromTrainingTemplateQuery, List<GetTemplateSessionsFromTrainingTemplateResponse>>,GetTemplateSessionsFromTrainingTemplateQueryHandler>();
         services.AddScoped<IQueryHandler<GetSetsFromSessionTemplateQuery, List<GetSetsFromSessionTemplateResponse>>,GetSetsFromSessionTemplateQueryHandler>();
         services.AddScoped<IQueryHandler<GetNumberOfSeriesPerGroupPerSessionQuery,List<GetNumberOfSeriesPerGroupPerSessionResponse>>,GetNumberOfSeriesPerGroupPerSessionQueryHandler>();
