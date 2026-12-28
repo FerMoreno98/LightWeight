@@ -57,7 +57,7 @@ public static class OAuthEndpoints
         (
             settings.McpResourceUri,
             [settings.Issuer],
-            [PersonalAccessToken.McpReadScope],
+            McpScopes.All.ToArray(),
             ["header"]
         );
         return TypedResults.Ok(metadata);
@@ -76,7 +76,7 @@ public static class OAuthEndpoints
             ["authorization_code", "refresh_token"],
             ["none"],
             [OAuthAuthorizationCode.RequiredCodeChallengeMethod],
-            [PersonalAccessToken.McpReadScope],
+            McpScopes.All.ToArray(),
             true
         );
         return TypedResults.Ok(metadata);

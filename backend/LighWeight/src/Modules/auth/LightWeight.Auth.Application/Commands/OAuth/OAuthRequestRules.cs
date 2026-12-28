@@ -7,21 +7,20 @@ namespace LightWeight.Auth.Application.Commands.OAuth;
 /// <summary>Shared OAuth 2.1 request validation and URI helpers used by authorization and token handlers</summary>
 internal static class OAuthRequestRules
 {
-    private static readonly HashSet<string> SupportedScopes = new(StringComparer.Ordinal)
-    {
-        PersonalAccessToken.McpReadScope
-    };
-
+    /// <summary>
+    /// Scopes the client asks for. Without any it gets only reading, and reading always comes along with writing
+    /// because the MCP endpoint requires it
+    /// </summary>
     public static string[] ParseAndValidateScopes(string? rawScope)
     {
         if (string.IsNullOrWhiteSpace(rawScope))
-            return [PersonalAccessToken.McpReadScope];
+            return [McpScopes.Read];
 
         string[] scopes = rawScope.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (scopes.Length == 0 || scopes.Any(s => !SupportedScopes.Contains(s)))
-            throw new OAuthProtocolException("invalid_scope", $"Only the '{PersonalAccessToken.McpReadScope}' scope is supported");
+        if (scopes.Length == 0 || scopes.Any(s => !McpScopes.IsSupported(s)))
+            throw new OAuthProtocolException("invalid_scope", $"Supported scopes: {string.Join(", ", McpScopes.All)}");
 
-        return scopes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return scopes.Append(McpScopes.Read).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
     }
 
     public static string ValidateAndNormalizeResource(string? rawResource, string expectedMcpResourceUri)

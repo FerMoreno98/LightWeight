@@ -57,6 +57,20 @@ public class PersonalAccessTokenHandlersTests
         await _uow.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(false, "mcp:read")]
+    [InlineData(true, "mcp:read training:write")]
+    public async Task Create_CanWriteOnlyWhenTheUserAllowsIt(bool allowTrainingWrite, string scopes)
+    {
+        var handler = new CreatePersonalAccessTokenCommandHandler(_repository, _generator, _uow, _clock);
+
+        CreatePersonalAccessTokenResult result = await handler.HandleAsync(
+            new CreatePersonalAccessTokenCommand(UserId, "Claude Code", AllowTrainingWrite: allowTrainingWrite));
+
+        Assert.Equal(scopes, string.Join(' ', result.Scopes));
+        await _repository.Received(1).AddAsync(Arg.Is<PersonalAccessToken>(t => t.Scopes == scopes), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task Create_WhenLimitReached_ThrowsWithoutSaving()
     {

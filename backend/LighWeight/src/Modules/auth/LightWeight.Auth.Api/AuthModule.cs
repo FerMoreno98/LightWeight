@@ -184,7 +184,7 @@ public static class AuthModule
         Guid userId = GetAuthenticatedUserId(httpContext);
         httpContext.Response.Headers.CacheControl = "no-store";
         CreatePersonalAccessTokenResult result = await mediator.SendAsync<CreatePersonalAccessTokenCommand, CreatePersonalAccessTokenResult>(
-            new CreatePersonalAccessTokenCommand(userId, request.Name, request.ExpiresAt), ct);
+            new CreatePersonalAccessTokenCommand(userId, request.Name, request.ExpiresAt, request.AllowTrainingWrite), ct);
         return TypedResults.Created($"/api/auth/tokens/{result.Id}", result);
     }
 

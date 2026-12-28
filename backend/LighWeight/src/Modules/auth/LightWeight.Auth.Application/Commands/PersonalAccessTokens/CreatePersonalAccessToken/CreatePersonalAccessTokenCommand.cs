@@ -2,11 +2,13 @@ using LightWeight.shared.Mediator;
 
 namespace LightWeight.Auth.Application.Commands.PersonalAccessTokens.CreatePersonalAccessToken;
 
+/// <param name="AllowTrainingWrite">Also lets the client change the training planning. Off unless the user asks for it</param>
 public sealed record CreatePersonalAccessTokenCommand
 (
     Guid UserId,
     string Name,
-    DateTime? ExpiresAt = null
+    DateTime? ExpiresAt = null,
+    bool AllowTrainingWrite = false
 ) : ICommand<CreatePersonalAccessTokenResult>;
 
 /// <summary>

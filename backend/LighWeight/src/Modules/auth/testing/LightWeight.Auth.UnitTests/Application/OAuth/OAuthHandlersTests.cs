@@ -143,6 +143,39 @@ public class OAuthHandlersTests
         await _uow.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(null, "mcp:read")]
+    [InlineData("mcp:read", "mcp:read")]
+    [InlineData("training:write mcp:read", "mcp:read training:write")]
+    [InlineData("training:write", "mcp:read training:write")]
+    public async Task ApproveAuthorization_GrantsWritingOnlyWhenAsked(string? scope, string granted)
+    {
+        _clients.GetByClientIdAsync(ClientId, Arg.Any<CancellationToken>()).Returns(BuildClient());
+        var info = new GetOAuthAuthorizationInfoQueryHandler(_clients, _settings);
+        var approve = new ApproveOAuthAuthorizationCommandHandler(_clients, _codes, _tokenService, _settings, _uow, _clock);
+
+        OAuthAuthorizationInfoResult shown = await info.HandleAsync(
+            new GetOAuthAuthorizationInfoQuery(ClientId, RedirectUri, "code", Challenge, "S256", scope, Resource));
+        await approve.HandleAsync(
+            new ApproveOAuthAuthorizationCommand(UserId, ClientId, RedirectUri, "code", Challenge, "S256", scope, "s", Resource));
+
+        Assert.Equal(granted, string.Join(' ', shown.Scopes));
+        await _codes.Received(1).AddAsync(Arg.Is<OAuthAuthorizationCode>(c => c.Scopes == granted), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ApproveAuthorization_UnknownScope_Throws()
+    {
+        _clients.GetByClientIdAsync(ClientId, Arg.Any<CancellationToken>()).Returns(BuildClient());
+        var handler = new ApproveOAuthAuthorizationCommandHandler(_clients, _codes, _tokenService, _settings, _uow, _clock);
+
+        var ex = await Assert.ThrowsAsync<OAuthProtocolException>(() => handler.HandleAsync(
+            new ApproveOAuthAuthorizationCommand(UserId, ClientId, RedirectUri, "code", Challenge, "S256", "mcp:read nutrition:write", "s", Resource)));
+
+        Assert.Equal("invalid_scope", ex.ErrorCode);
+        await _codes.DidNotReceive().AddAsync(Arg.Any<OAuthAuthorizationCode>(), Arg.Any<CancellationToken>());
+    }
+
     // ─── Code exchange ───────────────────────────────────────────────────────────
 
     [Fact]
@@ -221,6 +254,24 @@ public class OAuthHandlersTests
         Assert.True(initial.IsRotated);
         await _refreshTokens.Received(1).AddAsync(Arg.Is<OAuthRefreshToken>(t => t.TokenHash == RefreshHash2 && t.FamilyId == initial.FamilyId), Arg.Any<CancellationToken>());
         await _uow.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("mcp:read")]
+    [InlineData("mcp:read training:write")]
+    public async Task RefreshToken_KeepsExactlyTheScopesTheUserGranted(string scopes)
+    {
+        var initial = OAuthRefreshToken.CreateInitial(Guid.CreateVersion7(), RefreshHash1, ClientId, "Claude", UserId, scopes.Split(' '), Resource, Now.AddDays(-1));
+        _refreshTokens.GetByTokenHashAsync(RefreshHash1, Arg.Any<CancellationToken>()).Returns(initial);
+        _tokenService.GenerateRefreshToken().Returns(new GeneratedOAuthSecret(PlainRefresh2, RefreshHash2));
+        var handler = new RefreshOAuthTokenCommandHandler(_refreshTokens, _tokenService, _settings, _uow, _clock);
+
+        OAuthTokenResult result = await handler.HandleAsync(new RefreshOAuthTokenCommand(PlainRefresh1, ClientId, Resource));
+
+        Assert.Equal(scopes, result.Scope);
+        await _refreshTokens.Received(1).AddAsync(Arg.Is<OAuthRefreshToken>(t => t.Scopes == scopes), Arg.Any<CancellationToken>());
+        _tokenService.Received(1).CreateMcpAccessToken(UserId, ClientId,
+            Arg.Is<IReadOnlyCollection<string>>(s => string.Join(' ', s) == scopes), Resource, Now);
     }
 
     [Fact]

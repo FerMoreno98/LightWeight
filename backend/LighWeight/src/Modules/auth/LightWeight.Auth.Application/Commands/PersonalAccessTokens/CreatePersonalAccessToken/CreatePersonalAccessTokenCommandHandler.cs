@@ -49,7 +49,7 @@ public sealed class CreatePersonalAccessTokenCommandHandler
             command.Name,
             generated.TokenPrefix,
             generated.TokenHash,
-            [PersonalAccessToken.McpReadScope],
+            command.AllowTrainingWrite ? [McpScopes.Read, McpScopes.TrainingWrite] : [McpScopes.Read],
             now,
             expiresAtUtc,
             activeCount

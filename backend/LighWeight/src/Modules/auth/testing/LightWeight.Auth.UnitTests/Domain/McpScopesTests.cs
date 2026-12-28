@@ -1,7 +1,7 @@
 using LightWeight.Auth.Domain.Aggregates;
 using LightWeight.Auth.Domain.Exceptions;
 
-namespace LightWeight.Auth.UnitTests.Domain;
+namespace LightWeight.Auth.Tests.Domain;
 
 public class McpScopesTests
 {
