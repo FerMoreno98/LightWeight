@@ -79,6 +79,10 @@ public sealed class PatAuthenticationHandler : AuthenticationHandler<Authenticat
         return base.HandleChallengeAsync(properties);
     }
 
+    /// <summary>
+    /// Advertises every scope and not only the required one: clients ask for exactly these, so the user could never
+    /// grant writing otherwise. What is granted is decided by the user in the consent screen
+    /// </summary>
     public static string BuildMcpWwwAuthenticateHeader(IOAuthSettings settings)
-        => $"Bearer realm=\"LightWeight MCP\", resource_metadata=\"{settings.Issuer}/.well-known/oauth-protected-resource/api/mcp\", scope=\"{PersonalAccessToken.McpReadScope}\"";
+        => $"Bearer realm=\"LightWeight MCP\", resource_metadata=\"{settings.Issuer}/.well-known/oauth-protected-resource/api/mcp\", scope=\"{string.Join(' ', McpScopes.All)}\"";
 }

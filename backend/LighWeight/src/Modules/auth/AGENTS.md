@@ -2,7 +2,7 @@
 
 ## 1. Module purpose
 
-This module handles user identity and authentication via an OTP-only flow (no passwords). It issues access tokens (JWT) and refresh tokens (rotated on each use) to authorize access to other endpoints throughout the application. It also issues the credentials of external MCP clients: personal access tokens (PAT) and OAuth 2.1 tokens, both limited to the `mcp:read` scope.
+This module handles user identity and authentication via an OTP-only flow (no passwords). It issues access tokens (JWT) and refresh tokens (rotated on each use) to authorize access to other endpoints throughout the application. It also issues the credentials of external MCP clients: personal access tokens (PAT) and OAuth 2.1 tokens, with the `mcp:read` scope and, only if the user allows it, `training:write`.
 
 ## 2. Aggregates and entities
 
@@ -37,7 +37,7 @@ This module handles user identity and authentication via an OTP-only flow (no pa
 ### `PersonalAccessToken` (AggregateRoot)
 - Separate from `User` so a request finds it by hash without loading devices or OTP codes
 - `lw_pat_` + 32 random bytes in Base64Url. **Only its SHA-256 hash is stored**, plus a visible prefix; the plain token is shown once
-- Name up to 60 characters, optional expiration, at most 10 active per user, only the `mcp:read` scope
+- Name up to 60 characters, optional expiration, at most 10 active per user, `mcp:read` always and `training:write` only if the user asks for it
 - `MarkUsed` updates `LastUsedAt` at most every 5 minutes, to avoid one write per MCP call
 
 ### `OAuthClient`, `OAuthAuthorizationCode`, `OAuthRefreshToken` (AggregateRoots)
@@ -171,7 +171,7 @@ auth/
 
 **Decisions an agent must NOT revert without asking:**
 - OTP-only login: no passwords, no external OAuth providers (LightWeight is an OAuth *server* for MCP clients, it does not log in with Google and the like)
-- MCP credentials are read-only for now (`mcp:read`); writing is a future phase with its own scope (`Doc/TODO.md`)
+- MCP credentials are read-only by default. `training:write` (training planning only) is opt-in: a checkbox off by default both in the consent screen and when creating a PAT. The server advertises both scopes, because clients ask for exactly what it advertises. Supported scopes live in `McpScopes`. The endpoint only requires `mcp:read`, so each writing tool checks its own scope (`CurrentMcpUser.GetUserIdForTrainingWrite`)
 - Refresh token rotation (revoke+replace on use)
 - Access tokens are short-lived and NOT revocable
 - Schema name is `auth`, all tables prefixed with `auth_`
