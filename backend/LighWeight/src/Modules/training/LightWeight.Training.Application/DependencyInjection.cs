@@ -44,6 +44,7 @@ using LightWeight.Training.Application.Commands.TrainingTemplates.DuplicateTrain
 using LightWeight.Training.Application.Commands.TrainingTemplates.RenameTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.ChangeTrainingTemplateVolumeLandmark;
 using LightWeight.Training.Application.Queries.Exercises.GetAllExercises;
+using LightWeight.Training.Application.Queries.Landmarks.GetVolumeLandmarks;
 using LightWeight.Training.Application.Queries.Macrocycles.GetMacrocycleDetail;
 using LightWeight.Training.Application.Queries.Macrocycles.GetUserMacrocycles;
 using LightWeight.Training.Application.Queries.Mesocycles.GetMesocycleDetail;
@@ -124,6 +125,7 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<ChangeTrainingTemplateVolumeLandmarkCommand>,ChangeTrainingTemplateVolumeLandmarkCommandHandler>();
         services.AddScoped<ICommandHandler<UpdateTemplateSetCommand>,UpdateTemplateSetCommandHandler>();
         services.AddScoped<ICommandHandler<ReorderTemplateSetsCommand>,ReorderTemplateSetsCommandHandler>();
+        services.AddScoped<IQueryHandler<GetVolumeLandmarksQuery,GetVolumeLandmarksResponse>,GetVolumeLandmarksQueryHandler>();
         services.AddScoped<TemplatePlanBuilder>();
         services.AddScoped<ICommandHandler<CreateFullTrainingTemplateCommand, Guid>,CreateFullTrainingTemplateCommandHandler>();
         services.AddScoped<IQueryHandler<PreviewTrainingTemplateQuery,PreviewTrainingTemplateResponse>,PreviewTrainingTemplateQueryHandler>();
