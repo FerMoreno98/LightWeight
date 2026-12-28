@@ -263,7 +263,7 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 
 También ofrece dos prompts opcionales: `analyze_plateau` (estancamiento en un ejercicio) y `review_phase_progress` (progreso en la fase actual).
 
-Hay dos formas de conectarse, las dos con el permiso `mcp:read`:
+Hay dos formas de conectarse. Las dos dan solo lectura (`mcp:read`); el permiso para editar programas y plantillas (`training:write`) va aparte y desactivado por defecto. Todavía no hay tools que lo usen:
 
 - **OAuth 2.1** (Claude.ai, ChatGPT...): añade `https://<dominio>/api/mcp` como conector y acepta la pantalla de consentimiento. El cliente se registra solo.
 - **Token personal (PAT)**: créalo en el perfil y envíalo como `Authorization: Bearer lw_pat_...`. Por ejemplo, en Claude Code:
