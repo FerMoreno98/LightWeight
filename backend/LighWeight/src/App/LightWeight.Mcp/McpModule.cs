@@ -30,7 +30,8 @@ public static class McpModule
                 options.SessionMode = HttpServerSessionMode.Stateless;
             })
             .WithToolsFromAssembly(typeof(McpModule).Assembly)
-            .WithPromptsFromAssembly(typeof(McpModule).Assembly);
+            .WithPromptsFromAssembly(typeof(McpModule).Assembly)
+            .WithRequestFilters(filters => filters.AddCallToolFilter(McpErrorFilter.ExplainExpectedErrors));
 
         services.AddRateLimiter(options =>
         {
