@@ -35,15 +35,19 @@ public sealed record PreviewExerciseResponse(Guid ExerciseId, string ExerciseNam
 
 /// <param name="DirectSets">Sets of exercises that have the group as a primary one</param>
 /// <param name="IndirectSets">Sets aimed at the group with exercises that only work it as a secondary one</param>
+/// <param name="DirectSetsPerWeek">Direct sets in 7 days: the ones to compare with volume landmarks and with a template of another length</param>
 /// <param name="BaseDirectSets">Same count in the base template (null without base)</param>
 /// <param name="BaseIndirectSets">Same count in the base template (null without base)</param>
+/// <param name="BaseDirectSetsPerWeek">Same count in the base template (null without base)</param>
 public sealed record PreviewMuscleVolumeResponse
 (
     string MuscleGroup,
     int DirectSets,
     int IndirectSets,
+    decimal DirectSetsPerWeek,
     int? BaseDirectSets,
-    int? BaseIndirectSets
+    int? BaseIndirectSets,
+    decimal? BaseDirectSetsPerWeek
 )
 {
     public int? DirectSetsDifference => DirectSets - BaseDirectSets;

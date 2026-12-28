@@ -248,6 +248,37 @@ public class FullTrainingTemplateTests
         Assert.Equal(1, preview.Volume.Single(v => v.MuscleGroup == "Triceps").DirectSetsDifference);
     }
 
+    [Theory]
+    [InlineData(7, 10, 10)]
+    [InlineData(14, 10, 5)]
+    [InlineData(10, 10, 7)]
+    [InlineData(6, 10, 11.7)]
+    public async Task Preview_GivesTheDirectSetsPerWeek_WhateverTheTemplateLasts(int durationInDays, int series, double expected)
+    {
+        // Act
+        PreviewTrainingTemplateResponse preview = await PreviewHandler().HandleAsync(
+            new PreviewTrainingTemplateQuery(_program.Id, _userId, Plan(Press(series)) with { DurationInDays = durationInDays }));
+        // Assert
+        Assert.Equal((decimal)expected, preview.Volume.Single(v => v.MuscleGroup == "Chest").DirectSetsPerWeek);
+    }
+
+    [Fact]
+    public async Task Preview_WithBaseOfAnotherLength_ComparesThemPerWeek()
+    {
+        // Arrange: 10 sets of chest every 14 days
+        TrainingTemplate baseTemplate = await new TemplatePlanBuilder(_programs, _exercises)
+            .BuildAsync(Plan(Press(10)) with { DurationInDays = 14 });
+        _program.AddTrainingTemplate(baseTemplate);
+        _programs.GetByTrainingTemplateIdAsync(baseTemplate.Id).Returns(_program);
+        // Act
+        PreviewTrainingTemplateResponse preview = await PreviewHandler().HandleAsync(
+            new PreviewTrainingTemplateQuery(_program.Id, _userId, Plan(Press(8)), baseTemplate.Id));
+        // Assert
+        PreviewMuscleVolumeResponse chest = preview.Volume.Single(v => v.MuscleGroup == "Chest");
+        Assert.Equal(8, chest.DirectSetsPerWeek);
+        Assert.Equal(5, chest.BaseDirectSetsPerWeek);
+    }
+
     [Fact]
     public async Task Preview_WithBaseOfAnotherUser_ThrowsNotFound()
     {

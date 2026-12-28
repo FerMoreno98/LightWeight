@@ -54,7 +54,7 @@ public sealed class PreviewTrainingTemplateQueryHandler : IQueryHandler<PreviewT
             template.DurationInDays,
             sets.Count,
             template.TemplateSessions.Select(s => ToResponse(s, exercises)).ToList(),
-            CompareVolume(sets, baseTemplate is null ? null : baseSets, exercises),
+            CompareVolume(template, baseTemplate, exercises),
             baseTemplate is null ? null : new PreviewBaseTemplateResponse
             (
                 baseTemplate.Id,
@@ -97,10 +97,10 @@ public sealed class PreviewTrainingTemplateQueryHandler : IQueryHandler<PreviewT
         );
 
     /// <summary>Groups worked by the plan or by the base, so a muscle the plan drops is shown too</summary>
-    private static List<PreviewMuscleVolumeResponse> CompareVolume(List<TemplateSet> sets, List<TemplateSet>? baseSets, Dictionary<Guid, Exercise> exercises)
+    private static List<PreviewMuscleVolumeResponse> CompareVolume(TrainingTemplate template, TrainingTemplate? baseTemplate, Dictionary<Guid, Exercise> exercises)
     {
-        var volume = CountSets(sets, exercises);
-        var baseVolume = baseSets is null ? null : CountSets(baseSets, exercises);
+        var volume = CountSets(SetsOf(template), exercises);
+        var baseVolume = baseTemplate is null ? null : CountSets(SetsOf(baseTemplate), exercises);
         return volume.Keys
             .Union(baseVolume?.Keys ?? Enumerable.Empty<MuscleGroups>())
             .Order()
@@ -108,10 +108,22 @@ public sealed class PreviewTrainingTemplateQueryHandler : IQueryHandler<PreviewT
             {
                 var (direct, indirect) = volume.GetValueOrDefault(group);
                 var compared = baseVolume?.GetValueOrDefault(group);
-                return new PreviewMuscleVolumeResponse(Converters.MapMuscleGroup(group), direct, indirect, compared?.Direct, compared?.Indirect);
+                return new PreviewMuscleVolumeResponse
+                (
+                    Converters.MapMuscleGroup(group),
+                    direct,
+                    indirect,
+                    PerWeek(direct, template),
+                    compared?.Direct,
+                    compared?.Indirect,
+                    compared is null ? null : PerWeek(compared.Value.Direct, baseTemplate!)
+                );
             })
             .ToList();
     }
+
+    private static decimal PerWeek(int sets, TrainingTemplate template)
+        => Math.Round(sets * 7m / template.DurationInDays, 1, MidpointRounding.AwayFromZero);
 
     private static Dictionary<MuscleGroups, (int Direct, int Indirect)> CountSets(List<TemplateSet> sets, Dictionary<Guid, Exercise> exercises)
     {
