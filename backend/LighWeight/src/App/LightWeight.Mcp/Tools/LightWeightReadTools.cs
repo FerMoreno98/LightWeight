@@ -267,8 +267,7 @@ public sealed class LightWeightReadTools
         "Returns the user's current training program (or a specific programId) with its planned structure: periodization, " +
         "target muscle groups, every template ordered by progression (with durationInDays, volumeLandmark such as MEV/MAV/MRV, " +
         "trainingDistribution, and total planned weekly sets per muscle group), and each template's sessions with per-session " +
-        "planned sets per muscle group. Also lists all availablePrograms so you can inspect another program if needed. " +
-        "Note: muscle group names in planned programs are localized (Spanish, e.g. 'Pecho') whereas get_training_load uses enum names (e.g. 'Chest')." +
+        "planned sets per muscle group. Also lists all availablePrograms so you can inspect another program if needed." +
         VolumeCountingNote)]
     public async Task<string> GetTrainingProgramAsync(
         [Description("Optional program ID (GUID). Omit or pass null to automatically inspect the program of the active mesocycle.")] Guid? programId = null,
