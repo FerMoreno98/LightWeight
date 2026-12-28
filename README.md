@@ -252,6 +252,7 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 | `get_training_cycles` | Macrociclos con sus mesociclos, fase, lesiones y comentarios |
 | `get_training_program` | Programa actual, con sus plantillas, sesiones y series planificadas por músculo |
 | `get_template_detail` | Detalle de una plantilla planificada |
+| `get_volume_landmarks` | Landmarks de volumen de Israetel por músculo (series directas por semana), orientativos y para intermedios o avanzados |
 | `get_training_load` | Sesiones con carga, RPE, bienestar y nutrición, y volumen semanal por músculo |
 | `get_strength_progress` | Ejercicios con 1RM estimado y tendencia |
 | `get_exercise_detail` | Progresión, fatiga y últimas sesiones de un ejercicio |

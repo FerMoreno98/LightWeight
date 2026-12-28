@@ -7,6 +7,7 @@ using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpOverview;
 using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpStrengthProgress;
 using LightWeight.Dashboard.Application.Queries.Mcp.GetMcpTrainingLoad;
 using LightWeight.shared.Mediator;
+using LightWeight.Training.Application.Queries.Landmarks.GetVolumeLandmarks;
 using LightWeight.Training.Application.Queries.Macrocycles.GetMacrocycleDetail;
 using LightWeight.Training.Application.Queries.Macrocycles.GetUserMacrocycles;
 using LightWeight.Training.Application.Queries.Mesocycles.GetMesocycleDetail;
@@ -363,6 +364,25 @@ public sealed class LightWeightReadTools
         };
 
         return JsonSerializer.Serialize(payload, JsonOptions);
+    }
+
+    [McpServerTool(Name = "get_volume_landmarks", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Returns Mike Israetel's (Renaissance Periodization) published volume landmarks per muscle group, as min-max ranges of DIRECT sets per week: " +
+        "MV (maintenance), MEV (minimum effective), MAV (most productive range) and MRV (maximum recoverable). priorityMAV/priorityMRV only apply to a " +
+        "muscle the user prioritizes while clearly reducing the others. Only count sets where the muscle is the prime mover; indirect work is already " +
+        "discounted in these numbers. " +
+        "They are averages for intermediate and advanced lifters. A beginner needs substantially less volume: if the user looks like one (short " +
+        "training history, or they say so), recommend starting at or below the low end of MEV and progressing slowly; if you can't tell, ask. " +
+        "They are a starting point, not limits: when the user's own history (progress, fatigue, recovery) disagrees, trust the history and explain why. " +
+        "musclesWithoutLandmarks lists the groups with no published values: do not invent them.")]
+    public async Task<string> GetVolumeLandmarksAsync(CancellationToken cancellationToken = default)
+    {
+        GetVolumeLandmarksResponse result = await _mediator
+            .QueryAsync<GetVolumeLandmarksQuery, GetVolumeLandmarksResponse>(
+                new GetVolumeLandmarksQuery(), cancellationToken);
+
+        return JsonSerializer.Serialize(result, JsonOptions);
     }
 
     [McpServerTool(Name = "get_template_detail", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
