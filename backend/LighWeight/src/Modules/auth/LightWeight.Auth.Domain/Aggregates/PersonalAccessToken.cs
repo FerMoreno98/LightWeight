@@ -12,12 +12,10 @@ public sealed class PersonalAccessToken : AggregateRoot<Guid>
 {
     public const string TokenPrefixMarker = "lw_pat_";
     public const int ExpectedPlainTokenLength = 50; // "lw_pat_" (7) + Base64Url(32 bytes) (43)
-    public const string McpReadScope = "mcp:read";
+    public const string McpReadScope = McpScopes.Read;
     public const int MaxNameLength = 60;
     public const int MaxActiveTokensPerUser = 10;
     public static readonly TimeSpan LastUsedUpdateInterval = TimeSpan.FromMinutes(5);
-
-    private static readonly HashSet<string> AllowedScopes = new(StringComparer.Ordinal) { McpReadScope };
 
     // EF Core materialization constructor
     private PersonalAccessToken() : base(Guid.Empty)
@@ -55,7 +53,7 @@ public sealed class PersonalAccessToken : AggregateRoot<Guid>
     public string TokenPrefix { get; private set; }
     /// <summary>Uppercase hex SHA-256 hash of the plain token (64 characters, unique)</summary>
     public string TokenHash { get; private set; }
-    /// <summary>Space-separated granted scopes (e.g. "mcp:read")</summary>
+    /// <summary>Space-separated granted scopes (e.g. "mcp:read training:write")</summary>
     public string Scopes { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? ExpiresAt { get; private set; }
@@ -86,7 +84,7 @@ public sealed class PersonalAccessToken : AggregateRoot<Guid>
         if (string.IsNullOrWhiteSpace(tokenPrefix) || string.IsNullOrWhiteSpace(tokenHash))
             throw new PersonalAccessTokenSecretInvalidException();
 
-        if (scopes is null || scopes.Count == 0 || scopes.Any(s => !AllowedScopes.Contains(s)))
+        if (!McpScopes.AreGrantable(scopes))
             throw new PersonalAccessTokenScopeInvalidException();
 
         if (expiresAt is { } expiry && expiry <= now)

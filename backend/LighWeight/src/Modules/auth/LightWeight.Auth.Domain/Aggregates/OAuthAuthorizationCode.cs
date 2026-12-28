@@ -18,11 +18,6 @@ public sealed class OAuthAuthorizationCode : AggregateRoot<Guid>
     public const int MaxCodeVerifierLength = 128;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
 
-    private static readonly HashSet<string> AllowedScopes = new(StringComparer.Ordinal)
-    {
-        PersonalAccessToken.McpReadScope
-    };
-
     // EF Core materialization constructor
     private OAuthAuthorizationCode() : base(Guid.Empty)
     {
@@ -107,7 +102,7 @@ public sealed class OAuthAuthorizationCode : AggregateRoot<Guid>
             throw new OAuthProtocolException("invalid_request", "PKCE S256 code_challenge is invalid");
         if (string.IsNullOrWhiteSpace(resource))
             throw new OAuthProtocolException("invalid_target", "Resource indicator is required");
-        if (scopes is null || scopes.Count == 0 || scopes.Any(s => !AllowedScopes.Contains(s)))
+        if (!McpScopes.AreGrantable(scopes))
             throw new OAuthProtocolException("invalid_scope", "Requested scope is not supported");
 
         string normalizedScopes = string.Join(' ', scopes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
