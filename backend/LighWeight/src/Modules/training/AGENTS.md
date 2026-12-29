@@ -78,6 +78,7 @@ This module handles strength and bodybuilding training planning and logging. It 
 - **Child entities**: `TemplateSession`
 - **Behaviour methods**:
   - `DeleteSessionTemplate(Guid templateSessionId, DateTime now)`: soft deletes the session and its sets
+  - `ReorderSessions(IReadOnlyList<Guid> templateSessionIds)`: every active session exactly once (`InvalidSessionOrderDomainException` otherwise)
   - `GetNumberOfSeriesPerGroup()`: ignores soft deleted sessions and sets
 - **DB table**: `training_TrainingTemplates`
 
@@ -118,6 +119,14 @@ This module handles strength and bodybuilding training planning and logging. It 
   - In `training.session.finished.v1` each one is an ordinary set right after its parent, without any mark: the Dashboard counts it as one more set.
 - **Template vs. real sessions**: `TrainingTemplate`, `TemplateSession`, and `TemplateSet` are planning aggregates and never reference real session IDs. Real `TrainingSession` and its `Set` are created independently, possibly copying structure from a template.
 - **Sessions and planned sets are sorted by `Order`, never by id**: `TrainingTemplate.AddSessionTemplate` and `TemplateSession.AddSet` assign max + 1 (deleted items included, so an order is never reused) and the public collections return them sorted. Version 7 guids created in the same millisecond (duplicating, copying a program, several series at once) do not sort in creation order. The sets of a session can be reordered with `TemplateSession.ReorderSets`; sessions and templates cannot be reordered yet.
+- **Whole templates in one go (`Application/TemplatePlans`, used by the MCP tools)**:
+  - `TemplatePlan` describes a new template. `TemplatePlanBuilder` is shared by `CreateFullTrainingTemplate` and `PreviewTrainingTemplate`, so what the preview accepts can be created.
+  - `TemplateChanges` describes an edit and `TemplateChangesApplier` applies it (`UpdateFullTrainingTemplate`), all or nothing. Sets that stay keep their ids, because performed sets reference them. New sets are added **before** removing any: otherwise replacing an exercise would dissolve its superset.
+  - The maximums of the validators only stop absurd plans, they are not training advice.
+  - These handlers answer "not found" for a program or template of another user, not 403 as the rest of the module.
+  - Validators of queries are called by their handler: the mediator only validates commands.
+- **Volume landmarks** (`Domain/Reference/IsraetelVolumeLandmarks`): only count **direct** sets (the group is primary in the exercise) per week, unlike the volume of the app, which adds 1 to every aimed group. Never compare them with `GetNumberOfSeriesPerGroup`.
+- **Deleting the template of the current week** leaves its remaining sessions impossible to start. `DeleteTrainingTemplateCommand` allows it by default (the app asks the user); the MCP tool sends `AllowCurrentWeek = false` until the user confirms it.
 - **Templates use soft delete**: `TrainingTemplate`, `TemplateSession` and `TemplateSet` are never physically deleted. `Microcycle.TrainingTemplateId`, `TrainingSession.TemplateSessionId` and `Set.TemplateSetId` point to these inner entities of the `Program` aggregate, so a hard delete would leave dangling references in the training history.
   - Deleting goes through the parent (`Program.DeleteTrainingTemplate`, `TrainingTemplate.DeleteSessionTemplate`, `TemplateSession.DeleteTemplateSet`), which sets `IsDeleted`/`DeletedAt`. `MarkAsDeleted` is `internal` and cascades down the hierarchy.
   - **Never remove an item from the private collections** (`_trainingTemplates`, `_templateSessions`, `_templateExercises`): with the required FK + cascade configuration EF Core would physically delete the row.
@@ -170,6 +179,7 @@ training/
 │   ├── Enum/            # MuscleGroups, Laterality, Periodization, TrainingDistribution, TrainingStage, VolumeLandmarks
 │   ├── Events/          # TrainingSessionFinishedDomainEvent, TrainingLocationRenamedDomainEvent
 │   ├── Exceptions/
+│   ├── Reference/       # IsraetelVolumeLandmarks
 │   ├── Repositories/    # IMacrocycleRepository, ITrainingSessionRepository, ITrainingLocationRepository, IProgramRepository, IExerciseRepository
 │   ├── Uow/             # ITrainingUnitOfWork
 │   └── ValueObjects/    # AdvanceTrainingTechniques, RepetitionRange
@@ -178,6 +188,7 @@ training/
 │   │                    # TemplateSets, TemplateSuperSets, TrainingSessions (command + validator + handler)
 │   ├── Queries/         # current week, cycles detail, programs/templates, session workout, previous performance...
 │   ├── Events/          # domain event → integration event (mapper + factory), rebuild handler, UserProfileProjector
+│   ├── TemplatePlans/   # whole templates in one go: plan, changes, validators, builder and applier
 │   ├── Projections/     # read models fed by other modules (UserNames)
 │   └── DependencyInjection.cs
 ├── LightWeight.Training.Infrastructure/
@@ -192,7 +203,7 @@ training/
 ## 6. Dependencies
 
 - **Depends on**: `LightWeight.Shared` (AggregateRoot, Entity, ValueObject, IDomainEvent, ICommand, IQuery, IMediator, etc.)
-- **Depended by**: Dashboard (through integration events only) and the MCP server (`App/LightWeight.Mcp`, which sends its cycle and program queries through the mediator)
+- **Depended by**: Dashboard (through integration events only) and the MCP server (`App/LightWeight.Mcp`, which sends its cycle and program queries, and the commands that create programs and create, edit or delete templates, through the mediator)
 - **Integration events it publishes**: `training.session.finished.v1`, `training.location.renamed.v1`
 - **Integration events it listens to**: `dashboard.rebuild.requested.v1` (republishes the finished sessions of the user), `userprofile.profile.recorded.v1` (projects the user name)
 

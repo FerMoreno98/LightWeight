@@ -4,10 +4,11 @@ Ideas y funcionalidades previstas para más adelante, con el contexto técnico a
 
 ## Servidor MCP
 
-La v1 de solo lectura está terminada (tools, PAT y OAuth 2.1); ver la sección *Servidor MCP* del `README.md`.
+La consulta (tools, PAT y OAuth 2.1) y la planificación de entrenamientos (crear programas, y crear, editar y borrar plantillas con el permiso `training:write`) están terminadas; ver la sección *Servidor MCP* del `README.md`.
 
-- **Pendiente: v2, escritura quirúrgica (cuando la v1 esté validada).** Exponer acciones concretas y acotadas reutilizando `Commands` existentes (p. ej. consultar/añadir series a plantillas de `Training`, registrar medidas en `BodyMetrics`), sin borrados destructivos masivos y teniendo en cuenta la nota de `Doc/TechnicalDebt.md` sobre editar plantillas ya entrenadas. Necesita un *scope* propio (p. ej. `training:write`) y anotar cada tool (`readOnlyHint`, `destructiveHint`) para que el cliente pida confirmación antes de escribir.
-- **Criterio que se mantiene al tocar las tools:** las descripciones explican qué significa cada métrica y sus límites (p. ej. la precisión del 1RM o los días registrados de una media semanal), pero no imponen ninguna escuela de programación del entrenamiento.
+- **Pendiente: escritura en otros módulos.** Registrar medidas en `BodyMetrics`, por ejemplo. Necesita su propio *scope*, comprobado en cada tool, y las anotaciones `readOnlyHint` y `destructiveHint`.
+- **Fuera de alcance por ahora:** borrar programas, iniciar mesociclos o semanas y leer programas compartidos por enlace sin copiarlos antes.
+- **Criterio que se mantiene al tocar las tools:** las descripciones explican qué significa cada métrica y sus límites (p. ej. la precisión del 1RM o los días registrados de una media semanal), pero no imponen ninguna escuela de programación del entrenamiento. La excepción acordada son los landmarks de volumen de Mike Israetel (`get_volume_landmarks`): se ofrecen como punto de partida para intermedios y avanzados, y el historial del usuario pesa más.
 - **Pendiente: ritmo de peso objetivo.** La fase del macrociclo (volumen, definición o mantenimiento) ya llega al modelo, pero no el ritmo que busca el usuario (p. ej. −0,5 kg/semana), que ayudaría a juzgar si la tendencia es buena.
 
 ---

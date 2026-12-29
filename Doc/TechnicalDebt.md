@@ -59,7 +59,7 @@ Decisiones y problemas conocidos que hemos dejado para más adelante. Cada entra
 
 - **Qué pasa:** `TemplateSet.UpdateSet` edita el plan sin comprobar si ya se entrenó, y el rebuild relee el plan actual. Tras un rebuild cambian la zona de repeticiones y el volumen de sesiones pasadas. Las repeticiones, el peso, el RPE y el 1RM de cada serie no cambian.
 - **Por qué se dejó:** el botón Recalcular está comentado, así que solo pasa si se llama al endpoint a mano.
-- **Cuándo retomarla:** antes de volver a exponer el rebuild al usuario.
+- **Cuándo retomarla:** antes de volver a exponer el rebuild al usuario o de lanzarlo a mano con datos reales. La IA también puede editar plantillas por MCP, así que habrá más planes cambiados.
 - **Solución prevista:** copiar el rango y los músculos planificados en cada `Set` al registrarlo. Mientras no haya datos reales, no hace falta rellenar series antiguas.
 
 ### Botón Recalcular comentado
