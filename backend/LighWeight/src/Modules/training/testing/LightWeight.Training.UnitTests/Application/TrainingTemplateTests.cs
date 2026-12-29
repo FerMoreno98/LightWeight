@@ -28,6 +28,14 @@ public class TrainingTemplateTests
         );
     }
 
+    private static Macrocycle CreateMacrocycleInWeekOf(Guid userId, Guid programId, Guid trainingTemplateId)
+    {
+        Macrocycle macrocycle = Macrocycle.Create(userId, TrainingStage.Bulk, null, DateTime.UtcNow, null);
+        Mesocycle mesocycle = macrocycle.PlanMesocycle(programId, 8, null, null, DateTime.UtcNow);
+        macrocycle.PlanMicrocycle(mesocycle.Id, trainingTemplateId, DateTime.UtcNow);
+        return macrocycle;
+    }
+
     [Theory]
     [InlineData("Hipertrofia base","MV","FullBody",7)]
     [InlineData("Deload","MAV","UpperLower",5)]
@@ -125,7 +133,7 @@ public class TrainingTemplateTests
         program.AddTrainingTemplate(template);
         _programRepository.GetByTrainingTemplateIdAsync(template.Id).Returns(program);
         DeleteTrainingTemplateCommandHandler commandHandler =
-            new DeleteTrainingTemplateCommandHandler(_Uow,_programRepository);
+            new DeleteTrainingTemplateCommandHandler(_Uow,_programRepository,Substitute.For<IMacrocycleRepository>());
         // Act
         await commandHandler.HandleAsync(new DeleteTrainingTemplateCommand(template.Id,userId),default);
         // Assert
@@ -146,7 +154,7 @@ public class TrainingTemplateTests
         program.AddTrainingTemplate(template);
         _programRepository.GetByTrainingTemplateIdAsync(template.Id).Returns(program);
         DeleteTrainingTemplateCommandHandler commandHandler =
-            new DeleteTrainingTemplateCommandHandler(_Uow,_programRepository);
+            new DeleteTrainingTemplateCommandHandler(_Uow,_programRepository,Substitute.For<IMacrocycleRepository>());
         // Act
         // Assert
         await Assert.ThrowsAsync<UnauthorizedAccessException>
@@ -155,6 +163,43 @@ public class TrainingTemplateTests
         );
         Assert.False(template.IsDeleted);
         await _Uow.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true, false, false)] // the current week needs an explicit confirmation
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)] // any other template does not
+    public async Task DeleteTrainingTemplateCommand_OnlyDeletesTheCurrentWeekTemplateWhenAllowed(bool isCurrentWeek, bool allowCurrentWeek, bool isDeleted)
+    {
+        // Arrange
+        var userId = Guid.CreateVersion7();
+        IProgramRepository _programRepository = Substitute.For<IProgramRepository>();
+        IMacrocycleRepository _macrocycleRepository = Substitute.For<IMacrocycleRepository>();
+        ITrainingUnitOfWork _Uow = Substitute.For<ITrainingUnitOfWork>();
+        Program program = CreateProgram(userId);
+        TrainingTemplate template = TrainingTemplate.Create("Base",VolumeLandmarks.MEV,TrainingDistribution.FullBody,7);
+        TrainingTemplate other = TrainingTemplate.Create("Otra",VolumeLandmarks.MAV,TrainingDistribution.FullBody,7);
+        program.AddTrainingTemplate(template);
+        program.AddTrainingTemplate(other);
+        _programRepository.GetByTrainingTemplateIdAsync(template.Id).Returns(program);
+        Macrocycle macrocycle = CreateMacrocycleInWeekOf(userId, program.Id, isCurrentWeek ? template.Id : other.Id);
+        _macrocycleRepository.GetActiveOfAUserAsync(userId).Returns(macrocycle);
+        DeleteTrainingTemplateCommandHandler commandHandler =
+            new DeleteTrainingTemplateCommandHandler(_Uow,_programRepository,_macrocycleRepository);
+        // Act
+        Exception? exception = await Record.ExceptionAsync(
+            () => commandHandler.HandleAsync(new DeleteTrainingTemplateCommand(template.Id,userId,allowCurrentWeek),default));
+        // Assert
+        Assert.Equal(isDeleted, template.IsDeleted);
+        if(isDeleted)
+        {
+            Assert.Null(exception);
+        }
+        else
+        {
+            Assert.IsType<TemplateOfCurrentWeekApplicationException>(exception);
+        }
+        await _Uow.Received(isDeleted ? 1 : 0).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]

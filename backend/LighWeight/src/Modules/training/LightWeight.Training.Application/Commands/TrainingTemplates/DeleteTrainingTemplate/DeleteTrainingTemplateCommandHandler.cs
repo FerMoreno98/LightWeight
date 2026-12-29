@@ -10,11 +10,13 @@ public sealed class DeleteTrainingTemplateCommandHandler : ICommandHandler<Delet
 {
     private readonly ITrainingUnitOfWork _UOW;
     private readonly IProgramRepository _programRepository;
+    private readonly IMacrocycleRepository _macrocycleRepository;
 
-    public DeleteTrainingTemplateCommandHandler(ITrainingUnitOfWork uOW, IProgramRepository programRepository)
+    public DeleteTrainingTemplateCommandHandler(ITrainingUnitOfWork uOW, IProgramRepository programRepository, IMacrocycleRepository macrocycleRepository)
     {
         _UOW = uOW;
         _programRepository = programRepository;
+        _macrocycleRepository = macrocycleRepository;
     }
 
     public async Task HandleAsync(DeleteTrainingTemplateCommand command, CancellationToken ct = default)
@@ -25,7 +27,17 @@ public sealed class DeleteTrainingTemplateCommandHandler : ICommandHandler<Delet
         {
             throw new UnauthorizedAccessException();
         }
+        if(!command.AllowCurrentWeek && await IsTemplateOfCurrentWeekAsync(command))
+        {
+            throw new TemplateOfCurrentWeekApplicationException();
+        }
         program.DeleteTrainingTemplate(command.TrainingTemplateId, DateTime.UtcNow);
         await _UOW.SaveChangesAsync(ct);
+    }
+
+    private async Task<bool> IsTemplateOfCurrentWeekAsync(DeleteTrainingTemplateCommand command)
+    {
+        Macrocycle? macrocycle = await _macrocycleRepository.GetActiveOfAUserAsync(command.UserId);
+        return macrocycle?.ActiveMesocycle?.ActiveMicrocycle?.TrainingTemplateId == command.TrainingTemplateId;
     }
 }
