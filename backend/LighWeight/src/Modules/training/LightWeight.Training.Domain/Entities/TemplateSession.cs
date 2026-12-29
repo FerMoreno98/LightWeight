@@ -47,6 +47,15 @@ public sealed class TemplateSession : Entity<Guid>
         );
     }
 
+    /// <summary>Changes the name of the session</summary>
+    /// <param name="name">New name</param>
+    public void Rename(string name)
+    {
+        if(string.IsNullOrWhiteSpace(name))
+            throw new SessionNameEmptyDomainException();
+        Name = name.Trim();
+    }
+
     /// <summary>Adds a planned set at the end of the session</summary>
     public void AddSet(TemplateSet set)
     {

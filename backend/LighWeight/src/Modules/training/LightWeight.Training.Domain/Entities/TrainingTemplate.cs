@@ -116,6 +116,20 @@ public sealed class TrainingTemplate : Entity<Guid>
         _templateSessions.Add(session);
     }
 
+    /// <summary>Changes the order of the sessions of this template</summary>
+    /// <param name="templateSessionIds">Every active session exactly once, in the new order</param>
+    public void ReorderSessions(IReadOnlyList<Guid> templateSessionIds)
+    {
+        Dictionary<Guid, TemplateSession> byId = TemplateSessions.ToDictionary(s => s.Id);
+        if (templateSessionIds.Count != byId.Count
+            || templateSessionIds.Distinct().Count() != templateSessionIds.Count
+            || templateSessionIds.Any(id => !byId.ContainsKey(id)))
+            throw new InvalidSessionOrderDomainException();
+
+        for (int i = 0; i < templateSessionIds.Count; i++)
+            byId[templateSessionIds[i]].SetOrder(i + 1);
+    }
+
     public Dictionary<MuscleGroups,int> GetNumberOfSeriesPerGroup()
     {
         var ret = new Dictionary<MuscleGroups,int>();
