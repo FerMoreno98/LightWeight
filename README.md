@@ -244,7 +244,7 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 
 ## Servidor MCP
 
-`LightWeight.Mcp` expone los datos del usuario a clientes de IA (Claude, ChatGPT, Claude Code, MCP Inspector...) en `/api/mcp`, con Streamable HTTP y sin estado. Por defecto es de solo lectura; con permiso del usuario también puede crear programas y plantillas, nunca tocar lo ya entrenado. El usuario sale siempre del token, nunca de un parámetro.
+`LightWeight.Mcp` expone los datos del usuario a clientes de IA (Claude, ChatGPT, Claude Code, MCP Inspector...) en `/api/mcp`, con Streamable HTTP y sin estado. Por defecto es de solo lectura; con permiso del usuario también puede crear programas y plantillas y editar plantillas, nunca tocar lo ya entrenado. El usuario sale siempre del token, nunca de un parámetro.
 
 | Tool | Qué devuelve |
 |---|---|
@@ -255,6 +255,7 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 | `search_exercises` | Ejercicios del catálogo por nombre y grupo muscular |
 | `preview_training_template` | Comprueba una plantilla completa y calcula su volumen por músculo, sin guardar nada |
 | `create_training_template` | Crea una plantilla completa en un programa. Necesita `training:write` |
+| `update_training_template` | Edita una plantilla: añade, cambia, quita y reordena series y sesiones, todo o nada. Necesita `training:write` |
 | `create_program` | Crea un programa vacío. Necesita `training:write` |
 | `get_volume_landmarks` | Landmarks de volumen de Israetel por músculo (series directas por semana), orientativos y para intermedios o avanzados |
 | `get_training_load` | Sesiones con carga, RPE, bienestar y nutrición, y volumen semanal por músculo |
@@ -267,7 +268,7 @@ Los endpoints de cada módulo cuelgan de `/api/<modulo>` y se definen en `LightW
 
 También ofrece tres prompts opcionales: `analyze_plateau` (estancamiento en un ejercicio), `review_phase_progress` (progreso en la fase actual) y `create_template_variant` (diseñar una plantilla a partir de otra).
 
-Hay dos formas de conectarse. Las dos dan solo lectura (`mcp:read`); el permiso para editar programas y plantillas (`training:write`) va aparte y desactivado por defecto. Sin él, las tools que crean devuelven un error que explica cómo activarlo:
+Hay dos formas de conectarse. Las dos dan solo lectura (`mcp:read`); el permiso para editar programas y plantillas (`training:write`) va aparte y desactivado por defecto. Sin él, las tools que crean o editan devuelven un error que explica cómo activarlo:
 
 - **OAuth 2.1** (Claude.ai, ChatGPT...): añade `https://<dominio>/api/mcp` como conector y acepta la pantalla de consentimiento. El cliente se registra solo.
 - **Token personal (PAT)**: créalo en el perfil y envíalo como `Authorization: Bearer lw_pat_...`. Por ejemplo, en Claude Code:

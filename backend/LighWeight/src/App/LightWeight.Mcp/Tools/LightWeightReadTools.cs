@@ -387,7 +387,7 @@ public sealed class LightWeightReadTools
     [McpServerTool(Name = "get_template_detail", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         "Returns the complete set-by-set prescription of a training template (defaults to the active week's template if trainingTemplateId is omitted): " +
-        "planned weekly volume by muscle group, and each session with its ordered planned sets (exerciseId, exerciseName, repetitionRangeMin/Max, " +
+        "planned weekly volume by muscle group, and each session with its ordered planned sets (id, exerciseId, exerciseName, repetitionRangeMin/Max, " +
         "expectedRPE, advanced technique, superSetGroupId, and aimMuscleGroups). Returns null when no template matches or no week is active." +
         VolumeCountingNote)]
     public async Task<string> GetTemplateDetailAsync(
@@ -439,6 +439,7 @@ public sealed class LightWeightReadTools
                 Sets = sets.Select((s, index) => new
                 {
                     Order = index + 1,
+                    s.Id,
                     s.ExerciseId,
                     s.ExerciseName,
                     s.RepetitionRangeMin,

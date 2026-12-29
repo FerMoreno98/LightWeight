@@ -3,6 +3,7 @@ using System.Text.Json;
 using LightWeight.shared.Mediator;
 using LightWeight.Training.Application.Commands.Programs.CreateProgram;
 using LightWeight.Training.Application.Commands.TrainingTemplates.CreateFullTrainingTemplate;
+using LightWeight.Training.Application.Commands.TrainingTemplates.UpdateFullTrainingTemplate;
 using LightWeight.Training.Application.Queries.Exercises.SearchExercises;
 using LightWeight.Training.Application.Queries.TrainingTemplates.PreviewTrainingTemplate;
 using ModelContextProtocol.Server;
@@ -54,7 +55,9 @@ public sealed class LightWeightPlanningTools
         "show the user the result. directSets only count exercises that have the muscle as primary; indirectSets the ones that work it as secondary. " +
         "zone places directSetsPerWeek in the volume landmarks for a muscle that is NOT prioritized (BelowMV, MV, MEV, MAV, MRV, AboveMRV; null without " +
         "published landmarks): if the user prioritizes a muscle and reduces the others, compare it with priorityMAV/priorityMRV of get_volume_landmarks " +
-        "instead. With baseTrainingTemplateId it also returns the base volume and the differences, including muscles the new template drops.")]
+        "instead. With baseTrainingTemplateId it also returns the base volume and the differences, including muscles the new template drops. " +
+        "If the muscles the user prioritizes do not reach the zone of the volumeLandmark label, tell them, and propose more volume or another label. " +
+        "Justify big jumps over the base (e.g. a muscle going up more than about a third), especially when the RPE goes up too, or propose a smaller step.")]
     public async Task<string> PreviewTrainingTemplateAsync(
         [Description("Program ID (GUID) the template would be added to, from get_training_program.")] Guid programId,
         [Description("The complete template.")] TemplateInput template,
@@ -86,6 +89,26 @@ public sealed class LightWeightPlanningTools
                 new CreateFullTrainingTemplateCommand(programId, userId, template.ToPlan()), cancellationToken);
 
         return JsonSerializer.Serialize(new { TrainingTemplateId = templateId, ProgramId = programId }, JsonOptions);
+    }
+
+    [McpServerTool(Name = "update_training_template", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description(
+        "Edits an existing template: adds, changes, removes and reorders sets and sessions, renames it or changes its landmark label. All the changes " +
+        "of a call are saved, or none if one fails. Send only what changes: the rest stays as it is. First call get_template_detail to get the IDs, " +
+        "explain the user exactly what will change (including the sets per muscle group) and wait for their confirmation; warn them if it is the " +
+        "template of the current week, because the sessions they have left will change. Performed sessions are never modified. Prefer changing sets " +
+        "over removing and adding them again, so they keep their link with what was trained. To try a different volume without losing the current " +
+        "plan, create a new template instead. Afterwards the IDs of new sets come from get_template_detail. Requires the training edit permission.")]
+    public async Task<string> UpdateTrainingTemplateAsync(
+        [Description("ID (GUID) of the template to edit, from get_training_program.")] Guid trainingTemplateId,
+        [Description("What to change. Omit every field that does not change.")] TemplateChangesInput changes,
+        CancellationToken cancellationToken = default)
+    {
+        Guid userId = _currentUser.GetUserIdForTrainingWrite();
+        await _mediator.SendAsync(
+            new UpdateFullTrainingTemplateCommand(trainingTemplateId, userId, changes.ToChanges()), cancellationToken);
+
+        return JsonSerializer.Serialize(new { TrainingTemplateId = trainingTemplateId, Updated = true }, JsonOptions);
     }
 
     [McpServerTool(Name = "create_program", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
