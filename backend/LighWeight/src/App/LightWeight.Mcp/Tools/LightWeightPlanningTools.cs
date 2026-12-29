@@ -3,7 +3,9 @@ using System.Text.Json;
 using LightWeight.shared.Mediator;
 using LightWeight.Training.Application.Commands.Programs.CreateProgram;
 using LightWeight.Training.Application.Commands.TrainingTemplates.CreateFullTrainingTemplate;
+using LightWeight.Training.Application.Commands.TrainingTemplates.DeleteTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.UpdateFullTrainingTemplate;
+using LightWeight.Training.Application.Exceptions;
 using LightWeight.Training.Application.Queries.Exercises.SearchExercises;
 using LightWeight.Training.Application.Queries.TrainingTemplates.PreviewTrainingTemplate;
 using ModelContextProtocol.Server;
@@ -109,6 +111,33 @@ public sealed class LightWeightPlanningTools
             new UpdateFullTrainingTemplateCommand(trainingTemplateId, userId, changes.ToChanges()), cancellationToken);
 
         return JsonSerializer.Serialize(new { TrainingTemplateId = trainingTemplateId, Updated = true }, JsonOptions);
+    }
+
+    [McpServerTool(Name = "delete_training_template", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description(
+        "Deletes a template with its sessions and sets. The user cannot restore it from the app; what they already trained with it is kept. " +
+        "Only call it when the user asks to delete that specific template and, after you tell them its name and program, confirms it. Never delete one " +
+        "on your own initiative, e.g. to replace it or to tidy up. If it is the template of the week in progress, it returns an error without deleting: " +
+        "explain the user that they could not start the sessions left this week, and only repeat the call with deleteCurrentWeekTemplate if they " +
+        "confirm it again. Requires the training edit permission.")]
+    public async Task<string> DeleteTrainingTemplateAsync(
+        [Description("ID (GUID) of the template to delete, from get_training_program.")] Guid trainingTemplateId,
+        [Description("True only after the user has been warned that it is the template of the week in progress and has confirmed.")] bool deleteCurrentWeekTemplate = false,
+        CancellationToken cancellationToken = default)
+    {
+        Guid userId = _currentUser.GetUserIdForTrainingWrite();
+        try
+        {
+            await _mediator.SendAsync(
+                new DeleteTrainingTemplateCommand(trainingTemplateId, userId, deleteCurrentWeekTemplate), cancellationToken);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same answer as for a template that does not exist, so nobody learns that the id is of another user
+            throw new TrainingTemplateNotFoundApplicationException();
+        }
+
+        return JsonSerializer.Serialize(new { TrainingTemplateId = trainingTemplateId, Deleted = true }, JsonOptions);
     }
 
     [McpServerTool(Name = "create_program", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
