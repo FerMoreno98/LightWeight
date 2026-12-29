@@ -66,24 +66,14 @@ public sealed class TemplatePlanBuilder
         return template;
     }
 
-    private static TemplateSession BuildSession(TemplatePlanSession plan, Dictionary<Guid, Exercise> exercises)
+    internal static TemplateSession BuildSession(TemplatePlanSession plan, Dictionary<Guid, Exercise> exercises)
     {
         TemplateSession session = TemplateSession.Create(plan.Name);
         var superSets = new Dictionary<string, List<Guid>>();
         foreach(var planned in plan.Exercises)
         {
-            List<MuscleGroups> aimMuscleGroups = ResolveMuscleGroups(planned, exercises[planned.ExerciseId]);
-            for(var i = 0; i < planned.Series; i++)
+            foreach(var set in BuildSets(planned, exercises[planned.ExerciseId]))
             {
-                TemplateSet set = TemplateSet.Create
-                (
-                    planned.ExerciseId,
-                    RepetitionRange.Create(planned.MaxReps, planned.MinReps),
-                    planned.ExpectedRPE,
-                    // Each set owns its list: it is mutable
-                    aimMuscleGroups.ToList(),
-                    BuildTechnique(planned.Technique)
-                );
                 session.AddSet(set);
                 if(!string.IsNullOrWhiteSpace(planned.SuperSet))
                 {
@@ -103,13 +93,31 @@ public sealed class TemplatePlanBuilder
         return session;
     }
 
-    private static List<MuscleGroups> ResolveMuscleGroups(TemplatePlanExercise planned, Exercise exercise)
+    /// <summary>The planned sets of an entry, without its superset: the session assigns it</summary>
+    internal static List<TemplateSet> BuildSets(TemplatePlanExercise planned, Exercise exercise)
     {
-        if(planned.AimMuscleGroups is null || planned.AimMuscleGroups.Count == 0)
+        List<MuscleGroups> aimMuscleGroups = ResolveMuscleGroups(planned.AimMuscleGroups, exercise);
+        return Enumerable.Range(0, planned.Series)
+            .Select(_ => TemplateSet.Create
+            (
+                planned.ExerciseId,
+                RepetitionRange.Create(planned.MaxReps, planned.MinReps),
+                planned.ExpectedRPE,
+                // Each set owns its list: it is mutable
+                aimMuscleGroups.ToList(),
+                BuildTechnique(planned.Technique)
+            ))
+            .ToList();
+    }
+
+    /// <summary>Null or empty gives the primary groups of the exercise</summary>
+    internal static List<MuscleGroups> ResolveMuscleGroups(List<string>? aimMuscleGroups, Exercise exercise)
+    {
+        if(aimMuscleGroups is null || aimMuscleGroups.Count == 0)
         {
             return exercise.PrimaryMuscleGroups.ToList();
         }
-        List<MuscleGroups> groups = planned.AimMuscleGroups
+        List<MuscleGroups> groups = aimMuscleGroups
             .Select(g => Enum.Parse<MuscleGroups>(g, ignoreCase: true))
             .Distinct()
             .ToList();
@@ -125,7 +133,7 @@ public sealed class TemplatePlanBuilder
         return groups;
     }
 
-    private static AdvanceTrainingTechniques BuildTechnique(string? technique)
+    internal static AdvanceTrainingTechniques BuildTechnique(string? technique)
     {
         if(technique is null)
         {

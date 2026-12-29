@@ -29,3 +29,29 @@ public sealed class MuscleGroupNotWorkedByExerciseApplicationException : Trainin
 
     }
 }
+
+public sealed class PlannedSetsNotFoundApplicationException : TrainingApplicationException, INotFoundException
+{
+    public PlannedSetsNotFoundApplicationException(Guid setId) : base($"There is no planned set {setId} in this template or session")
+    {
+
+    }
+}
+
+public sealed class TemplateChangesLeaveItEmptyApplicationException : TrainingApplicationException
+{
+    public TemplateChangesLeaveItEmptyApplicationException()
+        : base("The changes would leave a session without sets or the template without sessions. Remove the whole session or delete the template instead")
+    {
+
+    }
+}
+
+public sealed class TemplateTooBigApplicationException : TrainingApplicationException
+{
+    public TemplateTooBigApplicationException(int maxSessions, int maxSets)
+        : base($"A template can't have more than {maxSessions} sessions or {maxSets} sets")
+    {
+
+    }
+}

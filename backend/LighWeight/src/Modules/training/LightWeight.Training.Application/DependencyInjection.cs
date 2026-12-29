@@ -42,6 +42,7 @@ using LightWeight.Training.Application.Commands.TrainingTemplates.CreateFullTrai
 using LightWeight.Training.Application.Commands.TrainingTemplates.DeleteTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.DuplicateTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.RenameTrainingTemplate;
+using LightWeight.Training.Application.Commands.TrainingTemplates.UpdateFullTrainingTemplate;
 using LightWeight.Training.Application.Commands.TrainingTemplates.ChangeTrainingTemplateVolumeLandmark;
 using LightWeight.Training.Application.Queries.Exercises.GetAllExercises;
 using LightWeight.Training.Application.Queries.Exercises.SearchExercises;
@@ -129,6 +130,8 @@ public static class DependencyInjection
         services.AddScoped<ICommandHandler<ReorderTemplateSetsCommand>,ReorderTemplateSetsCommandHandler>();
         services.AddScoped<IQueryHandler<GetVolumeLandmarksQuery,GetVolumeLandmarksResponse>,GetVolumeLandmarksQueryHandler>();
         services.AddScoped<TemplatePlanBuilder>();
+        services.AddScoped<TemplateChangesApplier>();
+        services.AddScoped<ICommandHandler<UpdateFullTrainingTemplateCommand>,UpdateFullTrainingTemplateCommandHandler>();
         services.AddScoped<ICommandHandler<CreateFullTrainingTemplateCommand, Guid>,CreateFullTrainingTemplateCommandHandler>();
         services.AddScoped<IQueryHandler<PreviewTrainingTemplateQuery,PreviewTrainingTemplateResponse>,PreviewTrainingTemplateQueryHandler>();
 
