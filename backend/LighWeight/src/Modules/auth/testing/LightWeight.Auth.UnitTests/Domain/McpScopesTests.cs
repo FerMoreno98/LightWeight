@@ -34,4 +34,16 @@ public class McpScopesTests
         Assert.Throws<PersonalAccessTokenScopeInvalidException>(() => CreateToken("mcp:read", "nutrition:write"));
         Assert.Throws<OAuthProtocolException>(() => IssueCode("mcp:read", "nutrition:write"));
     }
+
+    [Fact]
+    public void RefreshToken_FollowsTheSameRules()
+    {
+        static OAuthRefreshToken Create(params string[] scopes)
+            => OAuthRefreshToken.CreateInitial(Guid.CreateVersion7(), "HASH", "client", "Claude", Guid.CreateVersion7(), scopes, "https://x.com/api/mcp", Now);
+
+        Assert.Equal(["mcp:read", "training:write"], Create("training:write", "mcp:read").GetScopes());
+        Assert.Equal("invalid_scope", Assert.Throws<OAuthProtocolException>(() => Create("training:write")).ErrorCode);
+        Assert.Throws<OAuthProtocolException>(() => Create("mcp:read", "nutrition:write"));
+        Assert.Throws<OAuthProtocolException>(() => Create());
+    }
 }

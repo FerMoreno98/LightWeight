@@ -101,8 +101,8 @@ public sealed class OAuthRefreshToken : AggregateRoot<Guid>
             throw new OAuthProtocolException("invalid_client", "Client metadata is required");
         if (userId == Guid.Empty)
             throw new OAuthProtocolException("invalid_request", "User ID is required");
-        if (scopes is null || scopes.Count == 0)
-            throw new OAuthProtocolException("invalid_scope", "At least one scope is required");
+        if (!McpScopes.AreGrantable(scopes))
+            throw new OAuthProtocolException("invalid_scope", "Requested scope is not supported");
         if (string.IsNullOrWhiteSpace(resource))
             throw new OAuthProtocolException("invalid_target", "Resource is required");
 
