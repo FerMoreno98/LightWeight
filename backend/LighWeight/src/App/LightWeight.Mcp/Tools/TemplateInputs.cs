@@ -3,6 +3,12 @@ using LightWeight.Training.Application.TemplatePlans;
 
 namespace LightWeight.Mcp.Tools;
 
+internal static class OptionalInput
+{
+    /// <summary>The AI often sends "" instead of leaving out an optional value. Any other wrong value is kept, so it is rejected</summary>
+    public static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
 /// <summary>What the AI sends to preview or create a template. The descriptions are part of the schema of the tools</summary>
 public sealed record TemplateInput
 {
@@ -70,5 +76,5 @@ public sealed record TemplateExerciseInput
     public string? SuperSet { get; init; }
 
     internal TemplatePlanExercise ToPlan()
-        => new(ExerciseId, Series, MinReps, MaxReps, ExpectedRpe, AimMuscleGroups, Technique, SuperSet);
+        => new(ExerciseId, Series, MinReps, MaxReps, ExpectedRpe, AimMuscleGroups, OptionalInput.Normalize(Technique), SuperSet);
 }

@@ -45,9 +45,9 @@ public sealed record TemplateChangesInput
     internal TemplateChanges ToChanges() => new
     (
         Name,
-        VolumeLandmark,
+        OptionalInput.Normalize(VolumeLandmark),
         RemoveSetIds,
-        UpdateSets?.Select(c => c is null ? null! : new TemplateSetChange(c.SetIds, c.MinReps, c.MaxReps, c.ExpectedRpe, c.AimMuscleGroups, c.Technique)).ToList(),
+        UpdateSets?.Select(c => c is null ? null! : new TemplateSetChange(c.SetIds, c.MinReps, c.MaxReps, c.ExpectedRpe, c.AimMuscleGroups, OptionalInput.Normalize(c.Technique))).ToList(),
         AddExercises?.Select(a => a is null ? null! : new TemplateExerciseAddition(a.SessionId, a.Exercise?.ToPlan()!, a.BeforeSetId)).ToList(),
         ReorderSets?.Select(o => o is null ? null! : new TemplateSetsOrder(o.SessionId, o.SetIds)).ToList(),
         CreateSuperSets,

@@ -46,7 +46,7 @@ public sealed class LightWeightPlanningTools
     {
         SearchExercisesResponse result = await _mediator
             .QueryAsync<SearchExercisesQuery, SearchExercisesResponse>(
-                new SearchExercisesQuery(text, muscleGroup, limit), cancellationToken);
+                new SearchExercisesQuery(text, OptionalInput.Normalize(muscleGroup), limit), cancellationToken);
 
         return JsonSerializer.Serialize(result, JsonOptions);
     }
@@ -54,10 +54,11 @@ public sealed class LightWeightPlanningTools
     [McpServerTool(Name = "preview_training_template", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         "Checks a complete template and returns its volume per muscle group WITHOUT saving anything. Always call it before create_training_template and " +
-        "show the user the result. directSets only count exercises that have the muscle as primary; indirectSets the ones that work it as secondary. " +
+        "show the user the result. directSets only count exercises that have the muscle as primary; indirectSets are sets aimed at the muscle with " +
+        "exercises that work it as secondary, so they are 0 when aimMuscleGroups is omitted even if the exercise also works it. " +
         "zone places directSetsPerWeek in the volume landmarks for a muscle that is NOT prioritized (BelowMV, MV, MEV, MAV, MRV, AboveMRV; null without " +
         "published landmarks): if the user prioritizes a muscle and reduces the others, compare it with priorityMAV/priorityMRV of get_volume_landmarks " +
-        "instead. With baseTrainingTemplateId it also returns the base volume and the differences, including muscles the new template drops. " +
+        "instead. With baseTrainingTemplateId it also returns the base volume and the differences (use the weekly one if they last different days), including muscles the new template drops. " +
         "If the muscles the user prioritizes do not reach the zone of the volumeLandmark label, tell them, and propose more volume or another label. " +
         "Justify big jumps over the base (e.g. a muscle going up more than about a third), especially when the RPE goes up too, or propose a smaller step.")]
     public async Task<string> PreviewTrainingTemplateAsync(
@@ -68,7 +69,7 @@ public sealed class LightWeightPlanningTools
     {
         PreviewTrainingTemplateResponse result = await _mediator
             .QueryAsync<PreviewTrainingTemplateQuery, PreviewTrainingTemplateResponse>(
-                new PreviewTrainingTemplateQuery(programId, _currentUser.GetUserId(), template.ToPlan(), baseTrainingTemplateId), cancellationToken);
+                new PreviewTrainingTemplateQuery(programId, _currentUser.GetUserId(), template?.ToPlan()!, baseTrainingTemplateId), cancellationToken);
 
         return JsonSerializer.Serialize(result, JsonOptions);
     }
@@ -88,7 +89,7 @@ public sealed class LightWeightPlanningTools
         Guid userId = _currentUser.GetUserIdForTrainingWrite();
         Guid templateId = await _mediator
             .SendAsync<CreateFullTrainingTemplateCommand, Guid>(
-                new CreateFullTrainingTemplateCommand(programId, userId, template.ToPlan()), cancellationToken);
+                new CreateFullTrainingTemplateCommand(programId, userId, template?.ToPlan()!), cancellationToken);
 
         return JsonSerializer.Serialize(new { TrainingTemplateId = templateId, ProgramId = programId }, JsonOptions);
     }
@@ -108,7 +109,7 @@ public sealed class LightWeightPlanningTools
     {
         Guid userId = _currentUser.GetUserIdForTrainingWrite();
         await _mediator.SendAsync(
-            new UpdateFullTrainingTemplateCommand(trainingTemplateId, userId, changes.ToChanges()), cancellationToken);
+            new UpdateFullTrainingTemplateCommand(trainingTemplateId, userId, changes?.ToChanges()!), cancellationToken);
 
         return JsonSerializer.Serialize(new { TrainingTemplateId = trainingTemplateId, Updated = true }, JsonOptions);
     }
@@ -147,7 +148,7 @@ public sealed class LightWeightPlanningTools
         "Requires the training edit permission.")]
     public async Task<string> CreateProgramAsync(
         [Description("Name of the program. Max 200 characters.")] string name,
-        [Description("Exactly one of: Linear, Ondulating, block, MikeIsraetel.")] string periodization,
+        [Description("Linear, Ondulating, Block or MikeIsraetel.")] string periodization,
         [Description("Muscle groups the program prioritizes, with the names of search_exercises. It can be empty.")] List<string> aimMuscleGroups,
         CancellationToken cancellationToken = default)
     {

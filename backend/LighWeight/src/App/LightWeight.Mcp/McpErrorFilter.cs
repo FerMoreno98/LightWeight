@@ -30,6 +30,11 @@ internal static class McpErrorFilter
             {
                 throw new McpException(ex.Message);
             }
+            // The SDK throws it when a required argument is missing. Any other ArgumentException is a bug: its message stays hidden
+            catch (ArgumentException ex) when (ex.ParamName == "arguments")
+            {
+                throw new McpException($"The arguments do not match the schema of the tool. {ex.Message}");
+            }
             catch (JsonException ex)
             {
                 // Arguments that do not fit the schema. The original message is left out: it names internal types
