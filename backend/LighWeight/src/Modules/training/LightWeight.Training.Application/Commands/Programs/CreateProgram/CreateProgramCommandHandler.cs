@@ -19,7 +19,7 @@ public sealed class CreateProgramCommandHandler : ICommandHandler<CreateProgramC
 
     public async Task<Guid> HandleAsync(CreateProgramCommand command, CancellationToken ct = default)
     {
-        var periodization = Enum.Parse<Periodization>(command.Periodization);
+        var periodization = Enum.Parse<Periodization>(command.Periodization, ignoreCase: true);
         List<MuscleGroups> aimMuscleGroups = new List<MuscleGroups>();
         foreach(var muscleGroup in command.AimMuscleGroups)
         {
@@ -30,7 +30,7 @@ public sealed class CreateProgramCommandHandler : ICommandHandler<CreateProgramC
             command.UserId,
             periodization,
             command.Name,
-            aimMuscleGroups
+            aimMuscleGroups.Distinct().ToList()
         );
         await _programRepository.AddAsync(program, ct);
         await _UOW.SaveChangesAsync(ct);

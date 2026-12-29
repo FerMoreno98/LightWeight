@@ -38,12 +38,12 @@ public sealed class TemplateSession : Entity<Guid>
         string name
     )
     {
-        if(name.Trim() == "")
+        if(string.IsNullOrWhiteSpace(name))
             throw new SessionNameEmptyDomainException();
         return new TemplateSession
         (
             Guid.CreateVersion7(),
-            name
+            name.Trim()
         );
     }
 

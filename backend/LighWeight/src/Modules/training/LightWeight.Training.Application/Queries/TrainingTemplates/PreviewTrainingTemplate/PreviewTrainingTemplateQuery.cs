@@ -55,6 +55,7 @@ public sealed record PreviewMuscleVolumeResponse
 )
 {
     public int? DirectSetsDifference => DirectSets - BaseDirectSets;
+    public decimal? DirectSetsPerWeekDifference => DirectSetsPerWeek - BaseDirectSetsPerWeek;
     public int? IndirectSetsDifference => IndirectSets - BaseIndirectSets;
 }
 

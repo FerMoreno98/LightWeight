@@ -34,6 +34,13 @@ public class EditTemplateSessionsTests
         => Assert.Throws<SessionNameEmptyDomainException>(() => TemplateSession.Create("Torso").Rename(name));
 
     [Fact]
+    public void Create_TrimsTheName_AndRejectsAnEmptyOne()
+    {
+        Assert.Equal("Torso A", TemplateSession.Create(" Torso A ").Name);
+        Assert.Throws<SessionNameEmptyDomainException>(() => TemplateSession.Create(null!));
+    }
+
+    [Fact]
     public void ReorderSessions_SetsTheNewOrder()
     {
         // Arrange

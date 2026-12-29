@@ -69,17 +69,17 @@ public sealed class TemplatePlanBuilder
     internal static TemplateSession BuildSession(TemplatePlanSession plan, Dictionary<Guid, Exercise> exercises)
     {
         TemplateSession session = TemplateSession.Create(plan.Name);
-        var superSets = new Dictionary<string, List<Guid>>();
+        var superSets = new Dictionary<string, List<Guid>>(StringComparer.OrdinalIgnoreCase);
         foreach(var planned in plan.Exercises)
         {
             foreach(var set in BuildSets(planned, exercises[planned.ExerciseId]))
             {
                 session.AddSet(set);
-                if(!string.IsNullOrWhiteSpace(planned.SuperSet))
+                if(planned.SuperSetLabel is string label)
                 {
-                    if(!superSets.TryGetValue(planned.SuperSet, out var setIds))
+                    if(!superSets.TryGetValue(label, out var setIds))
                     {
-                        superSets[planned.SuperSet] = setIds = new();
+                        superSets[label] = setIds = new();
                     }
                     setIds.Add(set.Id);
                 }

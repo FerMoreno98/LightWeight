@@ -30,4 +30,8 @@ public sealed record TemplatePlanExercise
     List<string>? AimMuscleGroups = null,
     string? Technique = null,
     string? SuperSet = null
-);
+)
+{
+    /// <summary>The label that identifies the superset, to compare ignoring case (null: none)</summary>
+    public string? SuperSetLabel => string.IsNullOrWhiteSpace(SuperSet) ? null : SuperSet.Trim();
+}

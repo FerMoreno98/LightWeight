@@ -907,4 +907,27 @@ public class ProgramAndCyclesTests
         Assert.Equal(new[] { "Back" }, response.AimMuscleGroups);
         Assert.Equal(1, response.TrainingTemplatesCount);
     }
+
+    [Theory]
+    [InlineData("Block", Periodization.block)]
+    [InlineData("linear", Periodization.Linear)]
+    public async Task CreateProgramCommand_IgnoresTheCaseOfThePeriodization_AndRepeatedMuscleGroups(string periodization, Periodization expected)
+    {
+        // Arrange
+        IProgramRepository _programRepository = Substitute.For<IProgramRepository>();
+        CreateProgramCommand command = new CreateProgramCommand(Guid.CreateVersion7(), "Fuerza", periodization, new List<string> { "Chest", "chest", "Back" });
+        // Act
+        await new CreateProgramCommandHandler(_programRepository, Substitute.For<ITrainingUnitOfWork>()).HandleAsync(command, default);
+        // Assert
+        Assert.True(new CreateProgramCommandValidator().Validate(command).IsValid);
+        await _programRepository.Received(1).AddAsync(
+            Arg.Is<Program>(p => p.Periodization == expected
+                && p.AimMuscleGroups.SequenceEqual(new[] { MuscleGroups.Chest, MuscleGroups.Back })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void CreateProgramCommandValidator_WithANullMuscleGroup_IsNotValid()
+        => Assert.False(new CreateProgramCommandValidator()
+            .Validate(new CreateProgramCommand(Guid.CreateVersion7(), "Fuerza", "Linear", new List<string> { null! })).IsValid);
 }

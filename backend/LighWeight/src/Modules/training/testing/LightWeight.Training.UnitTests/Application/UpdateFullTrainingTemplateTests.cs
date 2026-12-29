@@ -184,6 +184,48 @@ public class UpdateFullTrainingTemplateTests
     }
 
     [Fact]
+    public async Task RemoveSuperSetIds_Repeated_IsRemovedOnce()
+    {
+        // Arrange: get_template_detail repeats the id in every set
+        Guid group = _torso.CreateSuperSet(_torsoSets);
+        // Act
+        await Update(new TemplateChanges(RemoveSuperSetIds: new() { group, group }));
+        // Assert
+        Assert.All(_torso.TemplateExercises, s => Assert.Null(s.SuperSetGroupId));
+    }
+
+    [Fact]
+    public async Task AddExercises_IgnoresCaseAndSpacesOfTheSuperSetLabels()
+    {
+        // Act
+        await Update(new TemplateChanges(AddExercises: new()
+        {
+            new(_arms.Id, Planned(_press, 1, "a")),
+            new(_arms.Id, Planned(_pushdown, 1, " A "))
+        }));
+        // Assert
+        Guid? group = Assert.Single(_arms.TemplateExercises.Skip(1).Select(s => s.SuperSetGroupId).Distinct());
+        Assert.NotNull(group);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // two exercises could form a new superset, which is not what was asked
+    public async Task AddExercises_ToASuperSetOfAnotherSession_Throws(bool twoExercises)
+    {
+        // Arrange
+        string group = _torso.CreateSuperSet(_torsoSets).ToString();
+        List<TemplateExerciseAddition> additions = new() { new(_arms.Id, Planned(_press, 1, group)) };
+        if(twoExercises)
+        {
+            additions.Add(new(_arms.Id, Planned(_pushdown, 1, group)));
+        }
+        // Assert
+        await Assert.ThrowsAsync<SuperSetNotFoundDomainException>(() => Update(new TemplateChanges(AddExercises: additions)));
+        await _uow.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task ReorderSets_SetsTheNewOrder()
     {
         // Arrange

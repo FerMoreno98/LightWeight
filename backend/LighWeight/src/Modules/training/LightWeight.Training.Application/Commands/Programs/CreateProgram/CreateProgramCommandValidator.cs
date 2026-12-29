@@ -16,12 +16,13 @@ public sealed class CreateProgramCommandValidator : AbstractValidator<CreateProg
 
         RuleFor(x => x.Periodization)
             .NotEmpty()
-            .IsEnumName(typeof(Periodization));
+            .IsEnumName(typeof(Periodization), caseSensitive: false);
 
         RuleFor(x => x.AimMuscleGroups)
             .NotNull();
 
         RuleForEach(x => x.AimMuscleGroups)
+            .NotNull()
             .IsEnumName(typeof(MuscleGroups), caseSensitive: false);
     }
 }

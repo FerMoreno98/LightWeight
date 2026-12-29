@@ -72,8 +72,8 @@ public sealed class TemplatePlanSessionValidator : AbstractValidator<TemplatePla
 
     private static bool HaveTwoExercisesPerSuperSet(List<TemplatePlanExercise>? exercises)
         => exercises is null || exercises
-            .Where(e => !string.IsNullOrWhiteSpace(e?.SuperSet))
-            .GroupBy(e => e.SuperSet)
+            .Where(e => e?.SuperSetLabel is not null)
+            .GroupBy(e => e.SuperSetLabel, StringComparer.OrdinalIgnoreCase)
             .All(g => g.Select(e => e.ExerciseId).Distinct().Count() >= 2);
 }
 

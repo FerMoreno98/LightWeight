@@ -332,4 +332,33 @@ public class FullTrainingTemplateTests
         await Assert.ThrowsAsync<ValidationException>(
             () => PreviewHandler().HandleAsync(new PreviewTrainingTemplateQuery(_program.Id, _userId, Plan())));
     }
+
+    [Fact]
+    public async Task Create_IgnoresCaseAndSpacesOfTheSuperSetLabels()
+    {
+        // Arrange
+        TemplatePlan plan = Plan(Press(2, superSet: "a"), Pushdown(2, superSet: " A "));
+        // Act
+        await CreateHandler().HandleAsync(new CreateFullTrainingTemplateCommand(_program.Id, _userId, plan));
+        // Assert
+        Assert.True(new TemplatePlanValidator().Validate(plan).IsValid);
+        Guid? group = Assert.Single(_program.trainingTemplates.Single().TemplateSessions.Single().TemplateExercises
+            .Select(s => s.SuperSetGroupId).Distinct());
+        Assert.NotNull(group);
+    }
+
+    [Fact]
+    public async Task Preview_WithABaseOfAnotherLength_GivesTheDifferencePerWeek()
+    {
+        // Arrange: the same 7 sets, in 7 days and in 14
+        Guid baseId = await CreateHandler().HandleAsync(new CreateFullTrainingTemplateCommand(_program.Id, _userId, Plan(Press(7))));
+        _programs.GetByTrainingTemplateIdAsync(baseId).Returns(_program);
+        // Act
+        PreviewTrainingTemplateResponse preview = await PreviewHandler().HandleAsync(
+            new PreviewTrainingTemplateQuery(_program.Id, _userId, Plan(Press(7)) with { DurationInDays = 14 }, baseId));
+        // Assert
+        PreviewMuscleVolumeResponse chest = preview.Volume.Single(v => v.MuscleGroup == "Chest");
+        Assert.Equal(0, chest.DirectSetsDifference);
+        Assert.Equal(-3.5m, chest.DirectSetsPerWeekDifference);
+    }
 }

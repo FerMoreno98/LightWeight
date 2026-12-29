@@ -73,7 +73,7 @@ public sealed class TemplateChangesApplier
         {
             UpdateSet(FindSet(template, setId), change, exercises);
         }
-        foreach(var superSetId in changes.RemoveSuperSetIds ?? new())
+        foreach(var superSetId in (changes.RemoveSuperSetIds ?? new()).Distinct())
         {
             TemplateSession session = template.TemplateSessions
                 .FirstOrDefault(s => s.TemplateExercises.Any(e => e.SuperSetGroupId == superSetId))
@@ -157,11 +157,11 @@ public sealed class TemplateChangesApplier
             order.InsertRange(position, newSets);
             session.ReorderSets(order.Select(s => s.Id).ToList());
 
-            if(!string.IsNullOrWhiteSpace(addition.Exercise.SuperSet))
+            if(addition.Exercise.SuperSetLabel is string label)
             {
-                if(!superSets.TryGetValue(addition.Exercise.SuperSet, out var setIds))
+                if(!superSets.TryGetValue(label, out var setIds))
                 {
-                    superSets[addition.Exercise.SuperSet] = setIds = new();
+                    superSets[label] = setIds = new();
                 }
                 setIds.AddRange(newSets.Select(s => s.Id));
             }
@@ -169,9 +169,15 @@ public sealed class TemplateChangesApplier
         foreach(var (label, setIds) in superSets)
         {
             // The label can be a superset the session already has: its sets and the new ones become one
-            IEnumerable<Guid> current = Guid.TryParse(label, out Guid groupId)
-                ? session.TemplateExercises.Where(s => s.SuperSetGroupId == groupId).Select(s => s.Id)
-                : Enumerable.Empty<Guid>();
+            List<Guid> current = new();
+            if(Guid.TryParse(label, out Guid groupId))
+            {
+                current = session.TemplateExercises.Where(s => s.SuperSetGroupId == groupId).Select(s => s.Id).ToList();
+                if(current.Count == 0)
+                {
+                    throw new SuperSetNotFoundDomainException();
+                }
+            }
             session.CreateSuperSet(current.Concat(setIds).ToList());
         }
     }
